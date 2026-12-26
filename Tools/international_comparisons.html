@@ -1,0 +1,1885 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>International Fiscal Comparisons</title>
+<link rel="license" href="https://creativecommons.org/licenses/by/4.0/">
+<style>
+/* Finances of the Nation standard layout: masthead, intro, 350px sidebar of
+   inputs beside a main area of KPI cards, view tabs and the active panel. */
+:root {
+  --fon-red: #a71e23;
+  --accent: #396ab1; --accent-hover: #2f5b9c; --accent-weak: #e8eef8;
+  --ink: #1f2328; --ink-2: #4a5059; --muted: #6b717b; --axis-ink: #5b616b;
+  --line: #e2e4e8; --line-2: #eef0f2; --panel: #f7f7f8; --surface: #ffffff; --total: #fbfbfc;
+  --amber: #e08a00; --flag-ink: #8a5300; --flag-bg: #fff4e0;
+  --caution-bg: #fff8ec; --caution-line: #f1dfbf;
+  --neg: #9b2226; --pos: #1f5a2d;
+  --radius: 8px; --radius-sm: 6px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--surface); }
+body { font-family: var(--font); font-size: 15px; line-height: 1.5; color: var(--ink); }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 20px; }
+a { color: var(--accent); }
+a:hover { color: var(--accent-hover); }
+button, select, input { font-family: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tnum, table, select, .kpi .val, .tip { font-variant-numeric: tabular-nums; }
+
+/* Masthead + intro */
+.masthead { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.masthead img { height: 34px; width: auto; display: block; }
+h1 { margin: 0; color: var(--fon-red); font-size: 22px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; }
+.intro { max-width: 900px; margin: 14px 0 20px; }
+.intro p { margin: 0 0 8px; font-size: 14.5px; color: var(--ink-2); }
+.intro > summary { display: none; }
+.narrow .intro { margin: 10px 0 12px; }
+.narrow .intro > summary { display: list-item; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent); padding: 2px 0; }
+.narrow .intro[open] > summary { margin-bottom: 6px; }
+
+/* Grid: wide (two columns, settings on the left) or narrow (results first, settings docked below the
+   chart). The script sets html.narrow and html.phone from the tool's own width, so this follows the
+   iframe or page column rather than the screen. */
+body { position: relative; }
+.grid { display: grid; grid-template-columns: clamp(300px, 27vw, 350px) minmax(0, 1fr); gap: 28px; align-items: start; }
+main { min-width: 0; }
+
+/* Sidebar */
+.sidebar { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px;
+  position: static; top: auto; max-height: auto; overflow: visible; overscroll-behavior: contain; }
+html.emb .sidebar { position: static; top: auto; max-height: none; overflow: visible}
+.narrow .grid { display: flex; flex-direction: column; gap: 16px; }
+.narrow main { order: 1; width: 100%; }
+.narrow .sidebar { order: 2; width: 100%; position: static; max-height: none; overflow: visible; padding: 12px 14px 14px; }
+.narrow.notes-on .sidebar { display: none; }
+.dock-head { display: none; }
+.narrow .dock-head { display: block; margin: 12px 0 10px; }
+.dock-title { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); margin: 0 0 8px; font-weight: 650; }
+.dock-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.dock-tabs::-webkit-scrollbar { display: none; }
+.dock-tabs button { flex: 1 0 auto; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px 10px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.dock-tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.narrow .sidebar section:not(.on) { display: none; }
+.narrow .sidebar hr, .narrow .sidebar section > .sec-head { display: none; }
+/* Slim bar with the headline numbers, pinned once they scroll out of view */
+.pin { position: absolute; left: 0; right: 0; top: 0; z-index: 15; background: rgba(255,255,255,.97); border-bottom: 1px solid var(--line); box-shadow: 0 2px 10px rgba(0,0,0,.07); display: none; }
+html:not(.emb) .pin { position: fixed; }
+.pin.show { display: block; }
+.pin-in { max-width: 1320px; margin: 0 auto; padding: 7px 20px; display: flex; gap: 4px 18px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.pin-k { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; max-width: 100%; }
+.pin-l { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
+.pin-k b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pin-go { margin-left: auto; padding: 4px 10px; font-size: 12.5px; }
+.phone .wrap { padding: 16px 16px 32px; }
+/* Embedded in a Finances of the Nation page: the page supplies the logo, title and side margins */
+.embedded .masthead { display: none; }
+.embedded .wrap, .embedded.phone .wrap { padding: 4px 0 24px; }
+.embedded .intro { margin-top: 0; }
+.embedded .pin-in { padding-left: 0; padding-right: 0; }
+.phone .dock-tabs button { padding: 6px 8px; font-size: 13px; }
+.phone .pin-in { padding: 6px 12px; gap: 2px 12px; font-size: 12.5px; }
+.phone .pin-l { max-width: 170px; }
+.narrow .pin-k:nth-child(3) { display: none; }
+.narrow .pin-l { max-width: 230px; }
+.side-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sidebar hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+.sec-head { font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2);
+  margin: 0 0 10px; display: flex; align-items: center; gap: 6px; }
+.sub-head { font-size: 12px; font-weight: 650; color: var(--muted); margin: 12px 0 6px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); display: inline-block; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.field label, .lbl { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.hint { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+select { font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); padding: 6px 8px; width: 100%; }
+.range { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; font-size: 13.5px; color: var(--ink-2); }
+
+.btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; border-radius: var(--radius-sm);
+  padding: 7px 12px; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
+.btn svg { width: 15px; height: 15px; flex: none; }
+.linkbtn { border: 0; background: none; padding: 0; font-size: 12.5px; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.linkrow { display: flex; gap: 14px; margin-top: 8px; flex-wrap: wrap; }
+
+.codes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.code { position: relative; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--radius-sm);
+  font-size: 13px; font-weight: 650; padding: 7px 0 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.code .sw { width: 14px; height: 3px; border-radius: 2px; }
+.code .sw.bench { height: 0; border-top: 2px dashed; }
+.code[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.code[aria-pressed="true"] .sw { box-shadow: 0 0 0 1px #fff; }
+.code:hover { border-color: var(--accent); }
+
+.switch { display: grid; grid-template-columns: 36px 1fr; gap: 10px; align-items: start; width: 100%; text-align: left;
+  border: 0; background: none; padding: 4px 0; cursor: pointer; color: var(--ink); margin-bottom: 6px; }
+.switch .track { width: 34px; height: 20px; border-radius: 10px; background: #c9ccd2; position: relative; margin-top: 1px; transition: background .15s; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
+.switch[aria-checked="true"] .track { background: var(--accent); }
+.switch[aria-checked="true"] .knob { left: 16px; }
+.switch b { font-size: 13.5px; font-weight: 600; display: block; line-height: 1.35; }
+.switch small { font-size: 12px; color: var(--muted); display: block; line-height: 1.4; margin-top: 1px; }
+.switch .mkey { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+
+/* Main */
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.narrow .kpis { gap: 8px; margin-bottom: 12px; }
+.narrow .kpi { padding: 9px 11px; }
+.narrow .kpi .val { font-size: 19px; }
+.narrow .kpi .k-det { font-size: 12px; line-height: 1.4; }
+/* phones: one compact row per number; the details are in the chart notes and table */
+.phone .kpis { grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.phone .kpi { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; border-radius: 0; padding: 7px 12px; }
+.phone .kpi + .kpi { border-top: 1px solid var(--line-2); }
+.phone .kpi .k-lbl { flex: 1; min-width: 0; line-height: 1.3; }
+.phone .kpi .val { font-size: 16px; text-align: right; white-space: nowrap; margin: 0; }
+.phone .kpi .k-det { display: none; }
+.kpi { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; background: var(--surface); min-width: 0; }
+.kpi .k-lbl { font-size: 12.5px; color: var(--muted); }
+.kpi .val { font-size: 22px; font-weight: 650; line-height: 1.25; margin-top: 2px; }
+.kpi .k-det { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
+
+.tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin-bottom: 14px; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+/* fade at the edge when more tabs are off to the side */
+.tabs.more-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+.tabs.more-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); }
+.tabs.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+.tab { border: 0; background: none; padding: 8px 0 7px; font-size: 13.5px; font-weight: 600; color: var(--muted); cursor: pointer;
+  border-bottom: 2px solid transparent; white-space: nowrap; flex: none; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--fon-red); }
+
+.callout { background: var(--caution-bg); border: 1px solid var(--caution-line); border-radius: var(--radius); padding: 10px 14px;
+  font-size: 13.5px; color: var(--ink-2); margin-bottom: 12px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin: 8px 0 18px; flex-wrap: wrap; }
+
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { padding: 6px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line-2); }
+th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); box-shadow: inset -1px 0 0 var(--line); z-index: 1; }
+thead th { background: var(--panel); font-size: 12px; font-weight: 650; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+thead th:first-child { background: var(--panel); }
+tr.total td { font-weight: 700; background: var(--total); }
+.notes .tablewrap { margin: 8px 0 4px; max-width: 640px; }
+tr:last-child td { border-bottom: 0; }
+td.na { color: var(--muted); }
+td.neg { color: var(--neg); } td.pos { color: var(--pos); }
+.tnote { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+.table-head { display: flex; justify-content: space-between; align-items: end; gap: 12px; margin: 4px 0 8px; flex-wrap: wrap; }
+.table-head h3 { font-size: 15px; font-weight: 650; margin: 0; }
+
+.tip { position: absolute; pointer-events: none; background: #fff; border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(31,35,40,.12); padding: 8px 10px; font-size: 12.5px; min-width: 170px; z-index: 5; }
+.tip .t { font-weight: 700; color: var(--ink); margin-bottom: 4px; font-size: 13px; }
+.tip .r { display: grid; grid-template-columns: 10px 1fr auto; gap: 7px; align-items: center; line-height: 1.6; }
+.tip .r i { width: 10px; height: 10px; border-radius: 2px; display: block; }
+.tip .r span { color: var(--muted); }
+.tip .r b { font-weight: 600; color: var(--ink); text-align: right; }
+
+/* Notes */
+.notes { max-width: 860px; }
+.notes h2 { font-size: 17px; font-weight: 650; margin: 22px 0 6px; }
+.notes h2:first-child { margin-top: 4px; }
+.notes p, .notes li { font-size: 14.5px; color: var(--ink-2); }
+.notes dl { margin: 0; }
+.notes dt { font-weight: 650; font-size: 14.5px; margin-top: 10px; display: flex; gap: 8px; align-items: center; }
+.notes dt i { width: 11px; height: 11px; border-radius: 2px; display: inline-block; }
+.notes dd { margin: 2px 0 0; font-size: 14.5px; color: var(--ink-2); }
+.notes .cite { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; font-size: 14px; }
+
+.footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted);
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.footer svg { height: 18px; width: auto; flex: none; }
+.footer a { color: var(--muted); }
+
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); background: var(--ink); color: #fff;
+  font-size: 13.5px; padding: 8px 16px; border-radius: 999px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 20; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+@media (prefers-reduced-motion: reduce) { .toast, .switch .track, .switch .knob { transition: none; } }
+@media (max-width: 560px) { .wrap { padding: 16px; } .tabs { gap: 16px; } }
+
+/* tab row: arrow buttons for mouse users when tabs are off to the side (touch screens swipe instead) */
+.tabs-wrap{position:relative}
+.tab-arrow{display:none;position:absolute;top:0;z-index:2;width:30px;padding:0 0 2px;border:0;background:var(--surface);color:var(--ink-2);font-size:22px;line-height:1;cursor:pointer}
+.tab-arrow:hover{color:var(--accent)}
+.tab-arrow.l{left:0;box-shadow:8px 0 8px -6px rgba(0,0,0,.18)}
+.tab-arrow.r{right:0;box-shadow:-8px 0 8px -6px rgba(0,0,0,.18)}
+@media (hover:hover) and (pointer:fine){.tabs-wrap.more-l .tab-arrow.l,.tabs-wrap.more-r .tab-arrow.r{display:block}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <a href="https://financesofthenation.ca/" target="_top"><img id="fon-logo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABFUAAACdCAYAAAB1l0cBAAAWfmNhQlgAABZ+anVtYgAAAB5q
+dW1kYzJwYQARABCAAACqADibcQNjMnBhAAAAFlhqdW1iAAAAR2p1bWRjMm1hABEAEIAAAKoA
+OJtxA3VybjpjMnBhOjFhODA0YjAwLTAzYmYtNDMyMi04YjNlLWMxNWRjZjhlNTRmZQAAAAOT
+anVtYgAAAClqdW1kYzJhcwARABCAAACqADibcQNjMnBhLmFzc2VydGlvbnMAAAAAuGp1bWIA
+AABEanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5pbmdyZWRpZW50LnYzAAAAABhjMnNok27O
+iH2qKbqdFMFCID1ErAAAAGxjYm9yo2lkYzpmb3JtYXRpaW1hZ2UvcG5namluc3RhbmNlSUR4
+LHhtcDppaWQ6NmJiNmU1ODUtN2IwOS00NTI2LTkzZjctYjQ1ZTFmZDNkY2MybHJlbGF0aW9u
+c2hpcGhwYXJlbnRPZgAAAeJqdW1iAAAAQWp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuYWN0
+aW9ucy52MgAAAAAYYzJzaCs5t9UHf5ozJCYpt1BFKekAAAGZY2JvcqJnYWN0aW9uc4KiZmFj
+dGlvbmtjMnBhLm9wZW5lZGpwYXJhbWV0ZXJzoWtpbmdyZWRpZW50c4GiY3VybHgtc2VsZiNq
+dW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5pbmdyZWRpZW50LnYzZGhhc2hYIAHF0+oN5bDX
+y6jlWRU647wD/QnH5Fpp9UuSuwJ709xPpGZhY3Rpb254HWNvbS5hbnRocm9waWMuY2xhdWRl
+LnByb3ZpZGVkanBhcmFtZXRlcnOheB9jb20uYW50aHJvcGljLm9yaWdpbi1jb25maWRlbmNl
+Z3Vua25vd25rZGVzY3JpcHRpb254ZkNsYXVkZSBwcm92aWRlZCB0aGlzIGZpbGUgYXQgdGhl
+IHJlcXVlc3Qgb2YgYSB1c2VyIGFuZCBtYXkgaGF2ZSBjcmVhdGVkIG9yIG1vZGlmaWVkIHRo
+ZSBmaWxlIGNvbnRlbnRzLm1zb2Z0d2FyZUFnZW50oWRuYW1lZkNsYXVkZXJhbGxBY3Rpb25z
+SW5jbHVkZWT1AAAAyGp1bWIAAABAanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5oYXNoLmRh
+dGEAAAAAGGMyc2iIBmtfsg+beRP1Vw7+z2VcAAAAgGNib3KlY2FsZ2ZzaGEyNTZjcGFkTQAA
+AAAAAAAAAAAAAABkaGFzaFggZnLR4DsH/wwmy13cFN9WhEn9UIl1hdxiFiPIeW2G005kbmFt
+ZW5qdW1iZiBtYW5pZmVzdGpleGNsdXNpb25zgaJlc3RhcnQYIWZsZW5ndGgZFooAAAI+anVt
+YgAAACdqdW1kYzJjbAARABCAAACqADibcQNjMnBhLmNsYWltLnYyAAAAAg9jYm9ypWNhbGdm
+c2hhMjU2aXNpZ25hdHVyZXhNc2VsZiNqdW1iZj0vYzJwYS91cm46YzJwYToxYTgwNGIwMC0w
+M2JmLTQzMjItOGIzZS1jMTVkY2Y4ZTU0ZmUvYzJwYS5zaWduYXR1cmVqaW5zdGFuY2VJRHgs
+eG1wOmlpZDplNzA5YjJhYS00ZThmLTQ3NmUtOTEyNi00MWM1Y2ExZGEwZWVyY3JlYXRlZF9h
+c3NlcnRpb25zg6JjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3Jl
+ZGllbnQudjNkaGFzaFggAcXT6g3lsNfLqOVZFTrjvAP9CcfkWmn1S5K7AnvT3E+iY3VybHgq
+c2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5hY3Rpb25zLnYyZGhhc2hYIIg0wVdq
+eHIZVFi7iYnn0iCS1cREqoG/kNS8JL7hfbMaomN1cmx4KXNlbGYjanVtYmY9YzJwYS5hc3Nl
+cnRpb25zL2MycGEuaGFzaC5kYXRhZGhhc2hYIB3kePTptnp1fa7r8b1KHpa7oF9ZMZOmGx0S
+R8mchHzldGNsYWltX2dlbmVyYXRvcl9pbmZvo2RuYW1lb0FudGhyb3BpYyBGaWxlc2d2ZXJz
+aW9uZTEuMC4wa3NwZWNWZXJzaW9uZTIuNC4wAAAQOGp1bWIAAAAoanVtZGMyY3MAEQAQgAAA
+qgA4m3EDYzJwYS5zaWduYXR1cmUAAAAQCGNib3LShFkCEqIBJhghWQIKMIICBjCCAY2gAwIB
+AgIUQOWgCu7COdC+uIP6BkIFPWdVEwAwCgYIKoZIzj0EAwMwSTEXMBUGA1UEChMOQW50aHJv
+cGljLCBQQkMxLjAsBgNVBAMTJUFudGhyb3BpYyBDb250ZW50IENyZWRlbnRpYWxzIFJvb3Qg
+Q0EwHhcNMjYwODA3MTg0MzU2WhcNMjgwODA2MTk0MzU2WjBEMRcwFQYDVQQKEw5BbnRocm9w
+aWMsIFBCQzEpMCcGA1UEAxMgQW50aHJvcGljIENsYXVkZSBDb250ZW50IFNpZ25pbmcwWTAT
+BgcqhkjOPQIBBggqhkjOPQMBBwNCAASYegpry1AYBRTVNL1CpTlbROnY3dey+UrsF9C3phYr
+ATN3ZHf93Mo8RQN0KOUuOn19P4oWNFWe5n2/She9N7eTo1gwVjAOBgNVHQ8BAf8EBAMCB4Aw
+FQYDVR0lBA4wDAYKKwYBBAGD6F4CATAMBgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFM5R4gSB
+TmRbI/jjxM+aPpzB11zCMAoGCCqGSM49BAMDA2cAMGQCMDFzHRSeAXrSy1WOzkbhPZ6Km2wG
+TmZ/2gK18k8BQGXyqz88Rdrz6CTX9flAnYNVxgIwcF9c3fVhqmJKpi+UhasNUMko69cyX6ST
+Pfta3Q8EjyzDjzoyrol46FP6VFHhvUcJoWNwYWRZDZ4AAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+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
+JrnsnyJ6aP/knybf+2fIv/oTpOyfC+08+bfQ9tUuku9rl0i5dkkrc6BSe0+7XLuqfR/av9be
+F7VUyvUPtX+rf6TF261/ol2uX1M3J4+j8bmqN75Qv298qf5T4yt1c8MOf7bDZV+rlxvfjGxu
+fDvyTzPfjXwf2r/O/H6kPPMHYf8288eRfTN//NX3siBt067JZf86Z/n/CW0zX47bLjTEDlfz
+YcpJcTMrJ6r2G234XGee9oImrkxfAtNmW91yiy0ly4m2vc2OEErGvzP5RHvkcovHmmyhqWT4
+erZyfK5c18oCSFkArkzOsRUp/7bliJEW92tCRsO8Ovf/lrHd8TRpOwnA1LTxbsEUCD7GMPoY
+EiCkaf/bvGcU5TlUh2jMFJZwj63MOV8GvoEQBEEQBEEQlA0nv631VCAIgiAIgiAIgiAIggZe
+MpKkrfVUIAiCIAiCIAiCIAiCBl6dqqcCQRAEQRAEQRAEQRA00EoUff0BZwOCIAiCIAiCIAiC
+ICilEi2ZV+BsQBAEQRAEQRAEQRAEpVCinsoUzgYEQRAEQRAEQRAEQVBKJeqpTOJsQBAEQRAE
+QRAEQRAEpRSPUJHpP+j6A0EQBEEQBEEQBEEQlEY3fkXHZJTKOM4GBEEQBEEQBEEQBEFQSt34
+Fb3JO//gTEAQBEEQBEEQBEEQBM2RrJny6pxlr8o2ygAqEARBEARBEARBEARBc3XjV/QHmd4z
+LSHKpFw2BaACQRAEQRAEQRAEQRD0EiXqpcy1KdRQgSAIgiAIgiAIgiAIWkA3fkVXyOiUpq3A
+WYEgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIg
+CIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIg
+CIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgCIIgKOP6f7vXxGLxXgxKAAAA
+AElFTkSuQmCC" alt="Finances of the Nation"></a>
+    <h1>International Fiscal Comparisons</h1>
+  </header>
+
+  <details class="intro" id="intro" open>
+    <summary>About this tool and how to use it</summary>
+    <p>This tool compares government revenue, spending, budget balances and debt across the G7 countries from
+      <span class="y-first">1980</span> to <span class="y-last">2024</span>, each as a share of GDP. It opens on gross debt for all
+      seven countries and the G7 average since 1990. The figures are for general government, which for Canada combines the
+      federal, provincial, territorial and local governments.</p>
+    <p><strong>To use it,</strong> choose a view from the tabs, then pick the measure, countries and years in the panel.
+      Hover over a chart to read the values, and download any chart or table. The data are from the Department of Finance
+      Canada's <a href="https://www.canada.ca/en/department-finance/services/publications/fiscal-reference-tables.html" target="_blank" rel="noopener">Fiscal Reference Tables</a>.</p>
+  </details>
+
+  <div class="grid">
+    <!-- ================= Sidebar ================= -->
+    <aside class="sidebar" aria-label="Chart settings">
+      <div class="side-actions">
+        <button class="btn primary" id="reset"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4"/><path d="M2.5 2.5v3h3"/></svg>Reset</button>
+        <button class="btn" id="copy-link"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 9a3 3 0 0 0 4 0l2-2a3 3 0 0 0-4-4l-1 1M9 7a3 3 0 0 0-4 0L3 9a3 3 0 0 0 4 4l1-1"/></svg>Copy link to this view</button>
+      </div>
+      <hr>
+      <div class="dock-head" id="dock-head"></div>
+
+      <section data-views="countries snapshot">
+        <p class="sec-head">Measure <span class="dot" id="dot-measure" hidden></span></p>
+        <div class="field"><label for="measure">Show</label><select id="measure"></select>
+          <p class="hint" id="measure-hint"></p></div>
+      </section>
+
+      <section data-views="measures">
+        <p class="sec-head">Country <span class="dot" id="dot-mcountry" hidden></span></p>
+        <div class="codes" id="m-country" role="group" aria-label="Country"></div>
+        <div class="field" style="margin-top:12px"><label for="m-compare">Compare with (dashed lines)</label><select id="m-compare"></select></div>
+      </section>
+
+      <section data-views="countries measures">
+        <hr>
+        <p class="sec-head">Years <span class="dot" id="dot-years" hidden></span></p>
+        <div class="range"><select id="from" aria-label="From year"></select><span>to</span><select id="to" aria-label="To year"></select></div>
+      </section>
+
+      <section data-views="snapshot">
+        <hr>
+        <p class="sec-head">Year <span class="dot" id="dot-year" hidden></span></p>
+        <div class="field"><label for="year">Year shown</label><select id="year"></select></div>
+        <button class="switch" role="switch" id="sw-change" aria-checked="false"><span class="track"><span class="knob"></span></span>
+          <span><b>Show change since a base year</b><small>Ranks countries by how much the measure rose or fell, in percentage points of GDP.</small></span></button>
+        <div class="field" id="base-field"><label for="base">Base year</label><select id="base"></select></div>
+        <button class="switch" role="switch" id="sw-sort" aria-checked="true"><span class="track"><span class="knob"></span></span>
+          <span><b>Sort from highest to lowest</b><small>Turn off to keep the usual G7 order.</small></span></button>
+      </section>
+
+      <section data-views="countries">
+        <hr>
+        <p class="sec-head">Countries <span class="dot" id="dot-countries" hidden></span></p>
+        <div class="codes" id="c-countries" role="group" aria-label="Countries"></div>
+        <div class="linkrow"><button class="linkbtn" data-set="all">All</button><button class="linkbtn" data-set="cang7">Canada and G7 average</button><button class="linkbtn" data-set="none">Clear</button></div>
+        <hr>
+        <button class="switch" role="switch" id="sw-gap" aria-checked="false"><span class="track"><span class="knob"></span></span>
+          <span><b>Show the gap from the G7 average</b><small>Each country's value minus the G7 average, in percentage points of GDP. Available from 2001.</small></span></button>
+      </section>
+
+      <section data-views="measures">
+        <hr>
+        <p class="sec-head">Measures <span class="dot" id="dot-measures" hidden></span></p>
+        <div id="m-measures"></div>
+      </section>
+    </aside>
+
+    <!-- ================= Main ================= -->
+    <main>
+      <div class="kpis" id="kpis" aria-live="polite"></div>
+
+      <div class="tabs" role="tablist" aria-label="Views">
+        <button class="tab" role="tab" id="tab-countries" data-view="countries" aria-controls="panel-chart">Compare countries</button>
+        <button class="tab" role="tab" id="tab-measures" data-view="measures" aria-controls="panel-chart">Compare measures</button>
+        <button class="tab" role="tab" id="tab-snapshot" data-view="snapshot" aria-controls="panel-chart">Single year</button>
+        <button class="tab" role="tab" id="tab-notes" data-view="notes" aria-controls="panel-notes">Notes</button>
+      </div>
+
+      <section id="panel-chart" role="tabpanel">
+        <div class="callout" id="callout" hidden></div>
+        <div class="chart" id="chart"></div>
+        <div class="actions"><button class="btn" id="dl-png"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 13h10"/></svg>Download PNG</button></div>
+        <div class="table-head"><h3 id="table-title">Data table</h3>
+          <button class="btn" id="dl-csv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 13h10"/></svg>Download CSV</button></div>
+        <div class="tablewrap" id="table"></div>
+        <p class="tnote" id="table-note"></p>
+      </section>
+
+      <section id="panel-notes" role="tabpanel" aria-labelledby="tab-notes" hidden>
+        <div class="notes" id="notes"></div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="footer" id="footer"></footer>
+</div>
+<div class="pin" id="pin"><div class="pin-in" id="pin-in"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+// Generated by build.R from frt-trf-26-eng.xlsx on 2026-11-06. Do not edit; edit the CSVs and rebuild.
+window.FON_DATA = {"meta":{"tool_name":"International Fiscal Comparisons","tool_url":"https://financesofthenation.ca/international-fiscal-comparisons/","author":"Trevor Tombe","contact":"ttombe@ucalgary.ca","thanks":"","edition":"2026","frt_file":"frt-trf-26-eng.xlsx","built":"2026-11-06","source":"IMF, World Economic Outlook database and Fiscal Monitor (October 2026).","g7_note":"G7 average weighted by nominal GDP converted to U.S. dollars at average market exchange rates.","tables":["Table 51","Table 52","Table 53","Table 54","Table 55"],"first_year":1980,"last_year":2025,"licence":{"year":"2026","name":"CC BY 4.0","url":"https://creativecommons.org/licenses/by/4.0/","short":"You may share and adapt this material with attribution.","source_terms":"The underlying source data remain under their own terms: the Fiscal Reference Tables are published by the Department of Finance Canada under the Government of Canada's terms of use, and the IMF data they draw on are subject to the IMF's terms of use."}},"measures":[{"id":"revenue","label":"Revenue","long_label":"Total revenue","colour":"#396ab1","definition":"Taxes, social security contributions, grants received and other revenue, such as investment income and sales of goods and services."},{"id":"expenditure","label":"Spending","long_label":"Total expenditure","colour":"#cc2529","definition":"Total expense (employee compensation, purchases of goods and services, interest, subsidies, grants and social benefits) plus net investment in non-financial assets such as infrastructure."},{"id":"balance","label":"Budget balance","long_label":"Overall balance","colour":"#da7c30","definition":"Revenue minus total expenditure, also called net lending or borrowing. A negative value is a deficit; a positive value is a surplus."},{"id":"net_debt","label":"Net debt","long_label":"Net debt","colour":"#535154","definition":"Gross debt minus the financial assets that correspond to debt instruments, such as deposits, loans and debt securities held by government."},{"id":"gross_debt","label":"Gross debt","long_label":"Gross debt","colour":"#6b4c9a","definition":"All liabilities that are debt instruments: debt securities, loans, currency and deposits, insurance and pension liabilities, and other accounts payable."}],"countries":[{"name":"Canada","code":"CAN","colour":"#396ab1","role":"main"},{"name":"United States","code":"USA","colour":"#cc2529","role":"series"},{"name":"Japan","code":"JPN","colour":"#da7c30","role":"series"},{"name":"United Kingdom","code":"GBR","colour":"#535154","role":"series"},{"name":"Germany","code":"DEU","colour":"#6b4c9a","role":"series"},{"name":"France","code":"FRA","colour":"#3e9651","role":"series"},{"name":"Italy","code":"ITA","colour":"#922428","role":"series"},{"name":"G7 average","code":"G7","colour":"#1f2328","role":"benchmark"}],"years":[1980,1981,1982,1983,1984,1985,1986,1987,1988,1989,1990,1991,1992,1993,1994,1995,1996,1997,1998,1999,2000,2001,2002,2003,2004,2005,2006,2007,2008,2009,2010,2011,2012,2013,2014,2015,2016,2017,2018,2019,2020,2021,2022,2023,2024,2025],"values":{"revenue":{"Canada":[36.903,38.94,39.501,38.972,38.819,38.712,39.485,39.682,40.251,40.535,42.179,43.078,43.308,42.543,42.076,42.245,42.811,43.502,43.549,43.429,43.197,41.632,40.16,40.149,39.902,40.074,40.488,40.339,38.96,39.539,38.326,38.267,38.402,38.466,38.545,39.957,40.3,40.343,41.022,40.572,41.413,42.414,41.03,41.645,42.222,42.306],"United States":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,32.257,29.877,29.266,29.476,30.853,31.656,31.649,30.532,28.222,28.77,29.08,29.109,31.222,31.298,31.501,30.977,30.4,30.014,30.014,30.609,31.735,33.069,29.607,29.795,30.501],"Japan":[25.736,27.039,27.295,27.27,27.937,28.386,28.386,29.604,29.71,29.741,30.716,30.281,30.178,29.082,28.41,28.624,28.373,28.994,28.234,28.489,28.251,28.578,27.649,27.282,28.087,28.825,29.733,29.945,29.683,28.713,28.394,29.416,30.134,30.792,32.187,32.943,32.906,32.849,33.511,33.378,34.526,35.019,36.006,35.345,35.494,36.255],"United Kingdom":[36.348,37.727,38.7,37.34,37.21,37.027,36.05,34.844,34.562,34.233,33.498,33.128,32.418,31.174,31.763,32.637,32.05,32.832,34.193,34.648,35.293,34.959,33.998,33.95,34.853,35.263,35.589,35.875,35.665,34.263,35.24,35.872,35.345,36.22,35.322,35.535,36.005,36.266,36.122,35.778,36.27,37.203,38.502,37.95,37.437,38.195],"Germany":[null,null,null,null,null,null,null,null,null,null,null,43.328,44.721,45.211,45.771,45.804,45.918,45.726,45.641,46.62,46.342,44.528,44.158,44.684,43.551,43.496,43.554,43.695,44.162,45.133,43.708,44.445,45.024,45.239,45.179,45.296,45.727,45.702,46.311,46.592,46.372,47.109,46.48,45.474,46.236,47.198],"France":[47.613,48.23,49.169,50.008,50.806,51.179,50.177,50.764,49.447,49.084,49.156,49.836,49.368,50.14,50.424,50.942,52.121,51.857,51.587,52.112,51.306,51.405,50.749,50.266,50.445,50.756,51.092,50.641,50.78,50.612,50.559,51.709,52.721,53.654,53.82,53.708,53.616,54.3,54.048,52.953,52.766,52.88,53.691,51.328,51.193,52.168],"Italy":[null,null,null,null,null,null,null,null,37.705,38.499,43.027,44.235,46.69,48.011,46.224,44.248,44.741,46.344,45.018,45.302,43.948,43.951,43.613,43.742,43.206,42.955,43.954,45.274,45.167,45.996,45.637,45.502,47.495,48.026,47.897,47.785,46.575,46.274,46.129,46.974,47.405,47.164,46.833,46.493,47.049,48.091],"G7 average":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,34.955,33.614,33.71,34.081,34.876,35.639,36.041,35.605,34.199,34.04,34.691,34.732,36.221,36.384,36.158,35.841,35.637,35.647,35.381,35.85,36.77,37.317,35.023,35.162,35.956]},"expenditure":{"Canada":[40.946,41.832,46.399,46.97,46.759,47.469,46.807,45.428,44.762,45.254,48.09,51.438,52.507,51.477,49.012,47.735,45.864,43.463,43.406,41.773,40.558,41.102,40.394,40.276,39.135,38.521,38.661,38.519,38.775,43.421,43.064,41.575,40.926,39.961,38.37,40.018,40.753,40.455,40.662,40.59,52.362,45.471,40.413,41.808,44.342,43.972],"United States":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,32.801,33.698,34.037,33.719,33.928,33.692,34.562,37.144,41.399,39.763,38.796,37.223,35.782,35.324,35.031,35.333,35.194,35.349,35.819,44.735,43.23,36.818,37.467,37.61,37.558],"Japan":[30.052,30.805,31.022,31.128,30.503,29.726,29.718,29.955,29.227,28.537,28.801,28.644,29.617,31.42,32.108,32.849,33.127,32.433,38.146,35.165,35.423,34.686,34.868,34.627,33.349,33.217,32.728,32.803,33.749,38.337,37.446,38.435,38.358,38.412,37.768,36.583,36.482,35.897,35.954,36.424,43.563,41.341,40.218,37.728,37.151,36.964],"United Kingdom":[39.196,41.506,40.977,40.218,40.378,39.51,38.389,36.517,34.314,33.755,35.034,35.897,37.831,37.803,37.509,37.628,35.698,34.836,34.401,33.883,33.892,34.618,35.951,37.156,38.009,38.407,38.337,38.516,40.727,44.252,44.49,43.294,43.297,41.504,40.783,40.068,39.284,38.743,38.347,38.148,49.141,44.708,43.084,43.972,43.44,43.464],"Germany":[null,null,null,null,null,null,null,null,null,null,null,46.538,47.353,48.321,48.314,55.24,49.557,48.753,48.291,48.487,48.057,47.653,48.244,48.514,46.972,46.867,45.309,43.54,44.425,48.309,48.129,45.285,45.079,45.116,44.449,44.383,44.596,44.37,44.437,45.272,50.717,50.276,48.332,47.707,48.952,50.115],"France":[46.856,49.469,50.822,52.602,53.581,54.177,53.41,52.793,52.019,50.886,51.61,52.723,54.01,56.537,55.884,56.047,56.016,55.565,53.977,53.657,52.622,52.821,53.924,54.361,54,54.261,53.748,53.631,54.281,57.995,57.718,57.009,57.89,58.589,58.392,57.595,57.379,57.665,56.369,55.345,61.697,59.463,58.429,56.761,56.952,57.232],"Italy":[null,null,null,null,null,null,null,null,48.288,49.449,54.169,55.318,56.78,57.767,55.059,51.447,51.349,49.325,48.004,47.077,46.368,47.132,46.493,46.969,46.667,47.053,47.56,46.6,47.751,51.053,49.799,49.027,50.481,50.901,50.715,50.244,48.98,48.783,48.321,48.424,56.784,56.039,54.934,53.627,50.399,51.164],"G7 average":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,36.95,37.734,38.414,38.034,38.121,37.841,38.265,40.095,44.007,42.826,42.062,41.223,40.559,39.989,39.166,39.158,38.981,38.998,39.169,47.526,45.664,41.045,41.163,41.235,41.381]},"balance":{"Canada":[-4.043,-2.892,-6.898,-7.998,-7.94,-8.757,-7.322,-5.746,-4.511,-4.718,-5.911,-8.359,-9.199,-8.935,-6.936,-5.49,-3.053,0.039,0.143,1.656,2.64,0.529,-0.234,-0.127,0.768,1.553,1.828,1.82,0.184,-3.881,-4.738,-3.309,-2.525,-1.495,0.175,-0.062,-0.453,-0.112,0.36,-0.017,-10.949,-3.057,0.617,-0.162,-2.121,-1.666],"United States":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,-0.544,-3.821,-4.771,-4.244,-3.075,-2.036,-2.913,-6.612,-13.177,-10.993,-9.716,-8.114,-4.561,-4.026,-3.53,-4.356,-4.794,-5.335,-5.805,-14.127,-11.495,-3.749,-7.86,-7.816,-7.058],"Japan":[-4.316,-3.766,-3.727,-3.859,-2.566,-1.34,-1.331,-0.351,0.484,1.204,1.915,1.637,0.562,-2.338,-3.698,-4.225,-4.754,-3.439,-9.912,-6.675,-7.173,-6.109,-7.219,-7.346,-5.262,-4.392,-2.995,-2.858,-4.067,-9.625,-9.052,-9.019,-8.224,-7.62,-5.58,-3.64,-3.576,-3.048,-2.443,-3.045,-9.037,-6.322,-4.212,-2.384,-1.657,-0.709],"United Kingdom":[-2.848,-3.779,-2.277,-2.878,-3.167,-2.483,-2.339,-1.673,0.248,0.478,-1.536,-2.769,-5.413,-6.629,-5.746,-4.991,-3.648,-2.004,-0.209,0.765,1.401,0.341,-1.954,-3.206,-3.156,-3.143,-2.749,-2.641,-5.062,-9.989,-9.251,-7.422,-7.952,-5.284,-5.462,-4.533,-3.279,-2.477,-2.225,-2.369,-12.87,-7.504,-4.582,-6.022,-6.004,-5.27],"Germany":[null,null,null,null,null,null,null,null,null,null,null,-3.21,-2.632,-3.11,-2.542,-9.437,-3.638,-3.027,-2.65,-1.866,-1.714,-3.125,-4.086,-3.83,-3.421,-3.371,-1.755,0.155,-0.263,-3.176,-4.421,-0.84,-0.054,0.122,0.731,0.913,1.131,1.332,1.874,1.32,-4.346,-3.168,-1.852,-2.232,-2.716,-2.916],"France":[0.757,-1.239,-1.653,-2.594,-2.775,-2.998,-3.234,-2.028,-2.572,-1.802,-2.454,-2.887,-4.642,-6.397,-5.461,-5.105,-3.894,-3.708,-2.39,-1.545,-1.316,-1.416,-3.175,-4.095,-3.555,-3.505,-2.656,-2.99,-3.501,-7.383,-7.159,-5.299,-5.169,-4.936,-4.571,-3.887,-3.763,-3.365,-2.322,-2.392,-8.93,-6.584,-4.737,-5.433,-5.758,-5.065],"Italy":[null,null,null,null,null,null,null,null,-10.583,-10.95,-11.141,-11.083,-10.09,-9.756,-8.835,-7.199,-6.608,-2.98,-2.986,-1.775,-2.42,-3.181,-2.88,-3.226,-3.461,-4.099,-3.605,-1.326,-2.584,-5.057,-4.161,-3.524,-2.985,-2.875,-2.818,-2.459,-2.405,-2.509,-2.192,-1.45,-9.379,-8.876,-8.101,-7.134,-3.35,-3.073],"G7 average":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,-1.995,-4.12,-4.704,-3.953,-3.246,-2.202,-2.224,-4.49,-9.808,-8.785,-7.371,-6.491,-4.338,-3.605,-3.008,-3.317,-3.344,-3.352,-3.788,-11.676,-8.894,-3.728,-6.14,-6.072,-5.425]},"net_debt":{"Canada":[14.481,13.569,19.244,25.67,29.6,35.252,39.646,39.267,38.344,41.374,43.927,50.303,56.718,62.096,66.156,66.682,65.878,61.523,57.463,50.508,41.989,40.289,38.944,35.433,34.619,29.315,24.979,22.108,22.773,26.869,28.377,29.046,28.614,27.016,22.082,18.944,18.206,12.816,11.843,8.727,16.239,14.109,13.328,12.742,10.834,10.429],"United States":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,34.451,36.677,38.819,47.38,45.956,44.394,44.061,49.745,60.574,66.972,73.521,77.804,78.871,79.744,79.957,81.023,79.331,79.986,81.618,95.991,95.086,91.19,93.771,95.665,96.702],"Japan":[17.03,20.606,24.811,29.37,31.716,33.008,35.765,33.067,27.847,21.89,18.669,16.905,18.955,23.133,28.963,33.713,38.347,44.055,53.518,62.67,66.756,73.475,82.242,88.456,93.258,93.179,92.184,93.459,104.537,119.194,127.697,138.851,142.557,141.09,140.098,140.417,142.873,144.334,146.704,148.203,160.802,157.515,159.7,149.328,141.138,132.358],"United Kingdom":[41.989,44.203,43.976,42.513,43.021,42.68,41.584,38.691,34.868,29.383,26.154,25.251,26.743,31.114,36.259,40.234,43.238,40.236,38.304,37.104,31.766,30.552,31.364,32.986,35.923,37.113,37.673,38.036,44.904,57.924,68.48,72.856,75.611,76.594,78.291,78.833,78.28,76.496,75.662,74.786,91.894,89.788,87.563,89.931,91.963,93.609],"Germany":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,41.435,44.3,45.544,46.928,48.154,44.997,46.161,48.684,52.401,54.846,57.223,55.954,53.116,52.84,59.474,61.275,59.484,58.753,57.82,54.384,51.582,48.766,44.556,41.877,39.611,44.983,45.773,45.588,45.282,45.362,47.12],"France":[null,null,null,13.353,15.375,23.023,25.767,24.982,25.134,25.256,26.051,28.622,31.61,36.189,42.126,46.779,50.145,51.16,51.607,51.572,50.654,50.625,52.321,56.136,57.744,59.828,58.9,59.054,61.508,71.483,75.353,78.147,82.015,85.014,87.666,88.621,89.873,89.458,89.421,88.989,101.606,100.534,101.078,101.411,104.459,108.357],"Italy":[null,null,null,null,null,null,null,null,95.299,97.904,101.187,104.499,111.978,122.99,129.328,109.934,110.676,108.269,106.036,104.146,100.184,100.268,98.13,98.552,98.013,98.413,98.639,96.343,97.938,107.019,108.856,109.964,115.161,120.672,122.932,123.748,123.068,123.004,123.385,122.958,141.421,133.984,127.879,123.882,125.339,127.704],"G7 average":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,47.838,50.529,53.768,59.096,58.17,56.245,55.462,61.327,72.701,78.602,84.055,87.244,85.98,85.447,85.104,86.553,84.445,84.447,85.073,98.323,95.768,91.939,92.155,92.555,93.114]},"gross_debt":{"Canada":[44.59,46.077,51.707,57.211,60.213,65.166,69.323,69.761,69.745,70.987,73.744,81.658,88.23,94.73,97.48,100.084,100.244,95.272,93.29,88.966,80.437,81.462,79.604,75.912,71.889,70.64,69.92,67.181,70.356,81.803,83.975,84.284,87.015,87.703,85.755,92.283,92.478,90.989,90.756,90.11,118.064,112.606,103.541,105.071,110.019,113.583],"United States":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,53.489,55.862,58.959,66.443,65.785,64.546,64.963,73.864,87.076,95.653,100.037,103.665,105.015,104.983,105.489,107.465,106.47,107.714,108.843,132.617,124.988,119.175,120.048,122.334,124.377],"Japan":[41.423,45.792,50.054,55.066,56.879,59.227,64.229,65.75,62.378,56.942,54.825,54.089,57.888,63.152,73.272,80.687,85.26,91.317,101.602,113.549,118.498,126.843,134.627,140.242,148.839,153.435,152.102,150.448,153.618,172.858,178.579,190.564,197.144,201.166,203.645,200.145,202.145,203.111,203.721,206.326,228.771,222.637,227.987,220.078,213.589,204.775],"United Kingdom":[42.689,44.847,43.115,41.92,42.306,41.369,41.356,39.34,37.112,32.554,28.499,28.51,33.26,37.994,40.756,43.676,43.719,44.092,41.962,40.45,37.699,34.966,35.487,36.791,39.824,41.033,42.052,43.125,50.694,64.581,75.543,81.036,84.017,84.782,86.421,87.299,87.217,85.904,85.327,84.544,104.442,102.995,97.124,98.333,99.384,102.056],"Germany":[null,null,null,null,null,null,null,null,null,null,null,39.015,41.425,45.086,47.467,54.893,57.721,58.826,59.438,60.349,59.239,58.062,59.823,63.344,64.965,67.12,66.397,63.687,65.17,72.362,81.034,78.475,79.795,77.376,74.438,71.019,68.096,63.744,60.466,58.348,67.514,67.375,64.055,61.824,61.406,62.658],"France":[21.3,22.647,26.206,27.732,30.193,31.858,32.4,34.755,34.665,35.525,36.792,37.771,41.705,48.157,51.579,57.805,60.593,61.983,62.1,61.423,59.721,59.322,61.256,65.364,66.879,68.186,65.401,65.477,69.819,84.056,86.278,88.749,91.742,94.558,96.164,96.978,98.15,98.761,98.53,98.158,114.907,112.786,111.366,109.507,112.573,115.534],"Italy":[null,null,null,null,null,null,null,null,95.722,98.4,101.71,105.309,112.967,124.107,130.831,119.088,118.896,116.49,113.887,113.059,108.743,108.513,105.948,105.114,104.742,106.177,106.258,103.464,105.803,116.142,118.758,119.129,125.901,131.854,134.798,134.79,134.242,133.743,134.2,133.9,154.381,145.82,138.357,133.939,134.739,137.105],"G7 average":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,71.61,73.416,76.498,81.579,81.687,79.381,77.875,84.863,99.595,107.29,111.877,115.963,114.605,113.699,113.191,115.612,113.915,113.751,114.543,136.012,128.892,122.82,121.373,121.935,123.053]}}};
+</script>
+<script>
+// =============================================================================
+// model.js - calculations for the International Fiscal Comparisons explorer
+// -----------------------------------------------------------------------------
+// The explorer mostly displays published FRT figures. The few numbers it
+// computes (gaps from the G7 average, changes between years, rankings) live
+// here, one function per calculation, mirroring reference/model_reference.R
+// line by line. validate.R runs both versions and checks they agree.
+//
+// Conventions: a series is an array of numbers (or null for missing years)
+// aligned to a vector of years. Missing in, missing out.
+// =============================================================================
+
+var FonModel = (function () {
+  "use strict";
+
+  function isNum(x) { return typeof x === "number" && isFinite(x); }
+
+  // --- series_window(values, years, from, to) --------------------------------
+  // R: keep <- years >= from & years <= to; values[keep]
+  function seriesWindow(values, years, from, to) {
+    var out = [];
+    for (var i = 0; i < years.length; i++) {
+      if (years[i] >= from && years[i] <= to) out.push(isNum(values[i]) ? values[i] : null);
+    }
+    return out;
+  }
+
+  // --- gap_from_benchmark(x, bench) ------------------------------------------
+  // R: ifelse(is.na(x) | is.na(bench), NA, x - bench)
+  // Used for "gap from G7 average", in percentage points of GDP.
+  function gapFromBenchmark(x, bench) {
+    var out = [];
+    for (var i = 0; i < x.length; i++) {
+      out.push(isNum(x[i]) && isNum(bench[i]) ? x[i] - bench[i] : null);
+    }
+    return out;
+  }
+
+  // --- value_in(values, years, year) -----------------------------------------
+  // R: v <- values[match(year, years)]; if (length(v) == 0 || is.na(v)) NA else v
+  function valueIn(values, years, year) {
+    var i = years.indexOf(year);
+    if (i < 0) return null;
+    return isNum(values[i]) ? values[i] : null;
+  }
+
+  // --- change_between(values, years, base, year) -----------------------------
+  // R: value_in(values, years, year) - value_in(values, years, base)
+  // Change in percentage points of GDP between two years.
+  function changeBetween(values, years, base, year) {
+    var a = valueIn(values, years, base), b = valueIn(values, years, year);
+    return isNum(a) && isNum(b) ? b - a : null;
+  }
+
+  // --- rank_descending(x) ----------------------------------------------------
+  // R: rank(-x, ties.method = "min", na.last = "keep")
+  // 1 = highest value. Missing values get no rank (null).
+  function rankDescending(x) {
+    var out = [];
+    for (var i = 0; i < x.length; i++) {
+      if (!isNum(x[i])) { out.push(null); continue; }
+      var r = 1;
+      for (var j = 0; j < x.length; j++) if (isNum(x[j]) && x[j] > x[i]) r++;
+      out.push(r);
+    }
+    return out;
+  }
+
+  return {
+    seriesWindow: seriesWindow,
+    gapFromBenchmark: gapFromBenchmark,
+    valueIn: valueIn,
+    changeBetween: changeBetween,
+    rankDescending: rankDescending
+  };
+})();
+
+if (typeof module !== "undefined") module.exports = FonModel;
+
+</script>
+<script>
+(function () {
+"use strict";
+const D = window.FON_DATA, M = FonModel;
+if (!D) { document.getElementById("chart").textContent = "Data not found. Run build.R first."; return; }
+
+// ---------------------------------------------------------------------------
+// Lookups and formatting
+// ---------------------------------------------------------------------------
+const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+const INK = "#1f2328", INK2 = "#4a5059", MUTED = "#6b717b", AXIS = "#5b616b", GRID = "#e6e8eb", OTHER = "#808585";
+const YEARS = D.years, Y0 = YEARS[0], YL = D.meta.last_year;
+const MEAS = D.measures, MID = MEAS.map(m => m.id), MBY = Object.fromEntries(MEAS.map(m => [m.id, m]));
+const CTRY = D.countries, NAMES = CTRY.map(c => c.name), CBY = Object.fromEntries(CTRY.map(c => [c.name, c]));
+const BENCH = (CTRY.find(c => c.role === "benchmark") || {}).name || null;
+const MAIN = (CTRY.find(c => c.role === "main") || CTRY[0]).name;
+const COUNTRIES_ONLY = NAMES.filter(n => n !== BENCH);
+const SLUG = (D.meta.tool_url.match(/financesofthenation\.ca\/([^/?#]+)/) || [, "international-fiscal-comparisons"])[1];
+const NF = new Intl.NumberFormat("en-CA", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const $ = id => document.getElementById(id);
+
+const series = (m, c) => (D.values[m] && D.values[m][c]) || YEARS.map(() => null);
+const val = (m, c, y) => M.valueIn(series(m, c), YEARS, y);
+const num = v => v == null ? "n/a" : NF.format(Math.abs(v) < 0.05 ? 0 : v).replace("-", "−");
+const signed = v => v == null ? "n/a" : (v >= 0.05 ? "+" : "") + num(v);
+const pct = v => v == null ? "n/a" : num(v) + "%";
+const pts = v => v == null ? "n/a" : signed(v) + " pts";
+const code = n => CBY[n] ? CBY[n].code : n;
+const colourOf = n => CBY[n] ? CBY[n].colour : OTHER;
+const ordinal = n => { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+const range = (a, b) => { const r = []; for (let i = a; i <= b; i++) r.push(i); return r; };
+function el(tag, attrs, text) {
+  const e = document.createElement(tag);
+  if (attrs) for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  return e;
+}
+const NS = "http://www.w3.org/2000/svg";
+function sv(tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  if (attrs) for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  return e;
+}
+function firstYear(m, c) { const s = series(m, c); const i = s.findIndex(v => v != null); return i < 0 ? null : YEARS[i]; }
+
+// ---------------------------------------------------------------------------
+// State, defaults and URL hash
+// ---------------------------------------------------------------------------
+const DEF = {
+  view: "countries", measure: "gross_debt", from: Math.max(Y0, 1990), to: YL,
+  countries: NAMES.slice(), gap: false,
+  mCountry: MAIN, mCompare: BENCH || "", mMeasures: ["revenue", "expenditure", "balance"].filter(m => MBY[m]),
+  year: YL, change: false, base: Math.max(Y0, Math.min(2019, YL - 1)), sort: true
+};
+if (!MBY[DEF.measure]) DEF.measure = MID[0];
+if (!DEF.mMeasures.length) DEF.mMeasures = MID.slice(0, 3);
+let S = JSON.parse(JSON.stringify(DEF));
+let lastChartView = "countries", notesSection = null;
+
+function writeHash() {
+  const p = new URLSearchParams();
+  p.set("v", S.view);
+  if (S.view === "notes") { if (notesSection) p.set("s", notesSection); }
+  else {
+    const v = S.view;
+    if (v !== "measures") p.set("m", S.measure);
+    if (v !== "snapshot") { p.set("f", S.from); p.set("t", S.to); }
+    if (v === "countries") { p.set("c", S.countries.map(code).join(".")); if (S.gap) p.set("gap", 1); }
+    if (v === "measures") { p.set("c", code(S.mCountry)); p.set("vs", S.mCompare ? code(S.mCompare) : ""); p.set("ms", S.mMeasures.join(".")); }
+    if (v === "snapshot") { p.set("y", S.year); if (S.change) p.set("b", S.base); if (!S.sort) p.set("order", "g7"); }
+  }
+  try { history.replaceState(null, "", "#" + p.toString()); } catch (e) {}
+  // embedded on the same site: keep the page's address in step, so shared links open the WordPress page at this view
+  if (HOST) { try { HOST.history.replaceState(HOST.history.state, "", HOST.location.pathname + HOST.location.search + "#" + p.toString()); } catch (e) { /* ignore */ } }
+  else if (IN_FRAME) { try { window.parent.postMessage({ fonHash: "#" + p.toString() }, '*'); } catch (e) { /* ignore */ } }   // page on another site
+}
+function readHash() {
+  let h = ""; try { h = decodeURIComponent((location.hash.length > 1 || !HOST ? location.hash : HOST.location.hash).slice(1)); } catch (e) { return; }
+  if (!h) return;
+  if (["countries", "measures", "snapshot", "notes"].includes(h)) { S.view = h; return; }
+  const p = new URLSearchParams(h), byCode = Object.fromEntries(CTRY.map(c => [c.code, c.name]));
+  const yr = (x, d) => { const n = parseInt(x, 10); return n >= Y0 && n <= YL ? n : d; };
+  if (["countries", "measures", "snapshot", "notes"].includes(p.get("v"))) S.view = p.get("v");
+  if (MBY[p.get("m")]) S.measure = p.get("m");
+  S.from = yr(p.get("f"), S.from); S.to = yr(p.get("t"), S.to);
+  if (S.from >= S.to) { S.from = DEF.from; S.to = DEF.to; }
+  if (S.view === "countries" && p.has("c")) S.countries = NAMES.filter(n => p.get("c").split(".").includes(code(n)));
+  S.gap = p.get("gap") === "1";
+  if (S.view === "measures") {
+    if (byCode[p.get("c")]) S.mCountry = byCode[p.get("c")];
+    if (p.has("vs")) S.mCompare = byCode[p.get("vs")] || "";
+    if (p.has("ms")) { const ms = p.get("ms").split(".").filter(m => MBY[m]); if (ms.length) S.mMeasures = MID.filter(m => ms.includes(m)); }
+  }
+  S.year = yr(p.get("y"), S.year);
+  if (p.has("b")) { S.change = true; S.base = yr(p.get("b"), S.base); }
+  S.sort = p.get("order") !== "g7";
+  if (S.view === "notes" && p.get("s")) notesSection = p.get("s");
+}
+
+// ---------------------------------------------------------------------------
+// Sidebar
+// ---------------------------------------------------------------------------
+function fillYears(sel, a, b) { sel.textContent = ""; for (let y = a; y <= b; y++) sel.appendChild(el("option", { value: y }, String(y))); }
+function setSwitch(btn, on) { btn.setAttribute("aria-checked", on ? "true" : "false"); }
+
+function initSidebar() {
+  const ms = $("measure");
+  for (const m of MEAS) ms.appendChild(el("option", { value: m.id }, m.label));
+  ms.addEventListener("change", e => { S.measure = e.target.value; update(); });
+  [["from", "to"]].forEach(() => { fillYears($("from"), Y0, YL); fillYears($("to"), Y0, YL); });
+  $("from").addEventListener("change", e => { S.from = +e.target.value; if (S.to <= S.from) S.to = Math.min(YL, S.from + 1); update(); });
+  $("to").addEventListener("change", e => { S.to = +e.target.value; if (S.from >= S.to) S.from = Math.max(Y0, S.to - 1); update(); });
+  fillYears($("year"), Y0, YL); fillYears($("base"), Y0, YL);
+  $("year").addEventListener("change", e => { S.year = +e.target.value; update(); });
+  $("base").addEventListener("change", e => { S.base = +e.target.value; update(); });
+  $("sw-change").addEventListener("click", () => { S.change = !S.change; update(); });
+  $("sw-sort").addEventListener("click", () => { S.sort = !S.sort; update(); });
+  $("sw-gap").addEventListener("click", () => { S.gap = !S.gap; update(); });
+
+  // Country code grids
+  const makeCode = (n, onClick) => {
+    const b = el("button", { class: "code", "data-n": n, title: n, "aria-label": n });
+    const sw = el("span", { class: "sw" + (CBY[n].role === "benchmark" ? " bench" : "") });
+    if (CBY[n].role === "benchmark") sw.style.borderTopColor = colourOf(n); else sw.style.background = colourOf(n);
+    b.appendChild(el("span", null, code(n))); b.appendChild(sw);
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  for (const n of NAMES) $("c-countries").appendChild(makeCode(n, () => {
+    const s = new Set(S.countries); s.has(n) ? s.delete(n) : s.add(n);
+    S.countries = NAMES.filter(x => s.has(x)); update();
+  }));
+  document.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => {
+    S.countries = b.dataset.set === "all" ? NAMES.slice() : b.dataset.set === "none" ? [] : [MAIN, BENCH].filter(Boolean); update();
+  }));
+  for (const n of NAMES) $("m-country").appendChild(makeCode(n, () => {
+    S.mCountry = n; if (S.mCompare === n) S.mCompare = ""; update();
+  }));
+  const mc = $("m-compare");
+  mc.appendChild(el("option", { value: "" }, "No comparison"));
+  for (const n of NAMES) mc.appendChild(el("option", { value: n }, n));
+  mc.addEventListener("change", e => { S.mCompare = e.target.value; update(); });
+
+  // Measure switches
+  for (const m of MEAS) {
+    const b = el("button", { class: "switch", role: "switch", "data-m": m.id, "aria-checked": "false" });
+    const tr = el("span", { class: "track" }); tr.appendChild(el("span", { class: "knob" })); b.appendChild(tr);
+    const tx = el("span"), bl = el("b"), key = el("i", { class: "mkey" });
+    key.style.background = m.colour; bl.appendChild(key); bl.appendChild(document.createTextNode(m.label));
+    tx.appendChild(bl); tx.appendChild(el("small", null, m.definition.split(/[.:]/)[0] + "."));
+    b.appendChild(tx);
+    b.addEventListener("click", () => {
+      const s = new Set(S.mMeasures); s.has(m.id) ? s.delete(m.id) : s.add(m.id);
+      S.mMeasures = MID.filter(x => s.has(x)); update();
+    });
+    $("m-measures").appendChild(b);
+  }
+
+  $("reset").addEventListener("click", () => {
+    const v = S.view; S = JSON.parse(JSON.stringify(DEF)); S.view = v === "notes" ? "notes" : v;
+    update(); toast("View reset to the defaults");
+  });
+  $("copy-link").addEventListener("click", copyLink);
+  document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => { S.view = t.dataset.view; notesSection = null; update(); }));
+  document.querySelector(".tabs").addEventListener("keydown", e => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const tabs = [...document.querySelectorAll(".tab")], i = tabs.findIndex(t => t.dataset.view === S.view);
+    const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+    S.view = n.dataset.view; update(); n.focus();
+  });
+  $("dl-png").addEventListener("click", downloadPNG);
+  $("dl-csv").addEventListener("click", () => downloadCSV(current.table, fileBase() + ".csv"));
+}
+
+function syncSidebar() {
+  const v = S.view === "notes" ? lastChartView : S.view;
+  document.querySelectorAll(".sidebar section[data-views]").forEach(s => s.hidden = !s.dataset.views.split(" ").includes(v));
+  $("measure").value = S.measure;
+  $("measure-hint").textContent = MBY[S.measure].definition;
+  $("from").value = S.from; $("to").value = S.to; $("year").value = S.year; $("base").value = S.base;
+  setSwitch($("sw-change"), S.change); setSwitch($("sw-sort"), S.sort); setSwitch($("sw-gap"), S.gap);
+  $("sw-gap").hidden = !BENCH;
+  $("base-field").hidden = !S.change;
+  document.querySelectorAll("#c-countries .code").forEach(b => b.setAttribute("aria-pressed", S.countries.includes(b.dataset.n)));
+  document.querySelectorAll("#m-country .code").forEach(b => b.setAttribute("aria-pressed", b.dataset.n === S.mCountry));
+  $("m-compare").value = S.mCompare;
+  [...$("m-compare").options].forEach(o => o.disabled = o.value !== "" && o.value === S.mCountry);
+  document.querySelectorAll("#m-measures .switch").forEach(b => setSwitch(b, S.mMeasures.includes(b.dataset.m)));
+  // amber dots: this section differs from the default view
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  $("dot-measure").hidden = S.measure === DEF.measure;
+  $("dot-years").hidden = S.from === DEF.from && S.to === DEF.to;
+  $("dot-year").hidden = S.year === DEF.year && S.change === DEF.change && S.base === DEF.base && S.sort === DEF.sort;
+  $("dot-countries").hidden = same(S.countries, DEF.countries) && S.gap === DEF.gap;
+  $("dot-mcountry").hidden = S.mCountry === DEF.mCountry && S.mCompare === DEF.mCompare;
+  $("dot-measures").hidden = same(S.mMeasures, DEF.mMeasures);
+  document.querySelectorAll(".tab").forEach(t => { const on = t.dataset.view === S.view; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; });
+  $("panel-chart").hidden = S.view === "notes"; $("panel-notes").hidden = S.view !== "notes";
+  $("panel-chart").setAttribute("aria-labelledby", "tab-" + v);
+}
+
+// ---------------------------------------------------------------------------
+// KPI cards
+// ---------------------------------------------------------------------------
+function renderKPIs(cards) {
+  const box = $("kpis"); box.textContent = "";
+  for (const c of cards) {
+    const d = el("div", { class: "kpi" });
+    d.appendChild(el("div", { class: "k-lbl" }, c.label));
+    d.appendChild(el("div", { class: "val" }, c.value));
+    d.appendChild(el("div", { class: "k-det" }, c.detail));
+    box.appendChild(d);
+  }
+}
+function rankCards(m, year, useChange, base) {
+  const vals = COUNTRIES_ONLY.map(n => useChange ? M.changeBetween(series(m, n), YEARS, base, year) : val(m, n, year));
+  const ranks = M.rankDescending(vals), iMain = COUNTRIES_ONLY.indexOf(MAIN);
+  const vMain = vals[iMain], vB = BENCH ? (useChange ? M.changeBetween(series(m, BENCH), YEARS, base, year) : val(m, BENCH, year)) : null;
+  const f = useChange ? pts : pct, lbl = MBY[m].label.toLowerCase(), n = vals.filter(v => v != null).length;
+  const diff = vMain != null && vB != null ? vMain - vB : null;
+  const cmp = diff == null ? "No G7 average for this year" : Math.abs(diff) < 0.05 ? MAIN + " is level with it" :
+    `${MAIN} is ${num(Math.abs(diff))} pts ${diff > 0 ? "higher" : "lower"}`;
+  const since = useChange ? `Change in ${lbl}, ${base}–${year}` : `${MBY[m].label}, per cent of GDP`;
+  return [
+    { label: `${MAIN}, ${useChange ? base + "–" + year : year}`, value: f(vMain), detail: since },
+    { label: `G7 average, ${useChange ? base + "–" + year : year}`, value: f(vB), detail: cmp },
+    { label: `${MAIN}'s rank among the G7, ${year}`, value: ranks[iMain] ? `${ordinal(ranks[iMain])} of ${n}` : "n/a",
+      detail: useChange ? `1 = largest increase in ${lbl}` : `1 = highest ${lbl}` }
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Chart frame: title, subtitle, legend and footer drawn inside the SVG
+// ---------------------------------------------------------------------------
+const measureCtx = document.createElement("canvas").getContext("2d");
+function textW(t, size, weight) { measureCtx.font = `${weight || 400} ${size}px ${FONT}`; return measureCtx.measureText(t).width; }
+function wrap(t, size, weight, maxW) {
+  const words = t.split(" "), lines = []; let line = "";
+  for (const w of words) { const c = line ? line + " " + w : w; if (textW(c, size, weight) > maxW && line) { lines.push(line); line = w; } else line = c; }
+  if (line) lines.push(line); return lines;
+}
+const logoSrc = () => $("fon-logo").getAttribute("src");
+
+function frame(W, spec) {
+  const narrow = W < 560, pad = narrow ? 12 : 18;
+  const T = narrow ? 15 : 17, TL = T + 5;
+  const svg = sv("svg", { viewBox: `0 0 ${W} 100`, width: W, height: 100, role: "img", "aria-label": spec.title + ". " + spec.subtitle, "font-family": FONT });
+  svg.appendChild(sv("rect", { x: 0, y: 0, width: W, height: 100, fill: "#ffffff", class: "bg" }));
+  let y = pad;
+  for (const line of wrap(spec.title, T, 700, W - 2 * pad)) { svg.appendChild(sv("text", { x: pad, y: y + T, "font-size": T, "font-weight": 700, fill: INK }, line)); y += TL; }
+  y += 2;
+  for (const line of wrap(spec.subtitle, 13, 400, W - 2 * pad)) { svg.appendChild(sv("text", { x: pad, y: y + 13, "font-size": 13, fill: AXIS }, line)); y += 18; }
+  if (spec.legend && spec.legend.length > 1) {
+    y += 8; let x = pad;
+    for (const item of spec.legend) {
+      const w = (item.marker ? 16 : 12) + 6 + textW(item.label, 12.5) + 16;
+      if (x + w > W - pad && x > pad) { x = pad; y += 20; }
+      if (item.marker) svg.appendChild(sv("rect", { x, y: y + 4, width: 16, height: 4, rx: 1, fill: item.colour }));
+      else svg.appendChild(sv("rect", { x, y, width: 12, height: 12, rx: 2.5, fill: item.colour }));
+      svg.appendChild(sv("text", { x: x + (item.marker ? 22 : 18), y: y + 10.5, "font-size": 12.5, fill: INK2 }, item.label));
+      x += w;
+    }
+    y += 14;
+  }
+  return { svg, narrow, pad, top: y + 14 };
+}
+function footer(svg, W, y, narrow, pad) {
+  const lh = 20, lw = lh * 1109 / 157;
+  const lines = [`Source: Department of Finance Canada, Fiscal Reference Tables (${D.meta.edition}).`,
+    `See www.financesofthenation.ca/${SLUG} for details. ${D.meta.licence.name}`];
+  svg.appendChild(sv("line", { x1: pad, x2: W - pad, y1: y, y2: y, stroke: GRID }));
+  y += 10;
+  const img = sv("image", { x: pad, y, height: lh, width: lw, preserveAspectRatio: "xMinYMid meet" });
+  img.setAttribute("href", logoSrc()); svg.appendChild(img);
+  if (narrow) {
+    let ty = y + lh + 14;
+    for (const l of lines.flatMap(l => wrap(l, 11, 400, W - 2 * pad))) { svg.appendChild(sv("text", { x: pad, y: ty, "font-size": 11, fill: MUTED }, l)); ty += 14; }
+    return ty + pad - 8;
+  }
+  svg.appendChild(sv("text", { x: W - pad, y: y + 8, "font-size": 11, fill: MUTED, "text-anchor": "end" }, lines[0]));
+  svg.appendChild(sv("text", { x: W - pad, y: y + 22, "font-size": 11, fill: MUTED, "text-anchor": "end" }, lines[1]));
+  return y + lh + pad;
+}
+function finish(svg, W, H) {
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+  svg.querySelector("rect.bg").setAttribute("height", H);
+}
+function niceTicks(lo, hi, n) {
+  if (lo === hi) { lo -= 1; hi += 1; }
+  const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(s => s >= raw) || 10 * mag, t = [];
+  for (let v = Math.floor(lo / step) * step; v <= Math.ceil(hi / step) * step + step / 2; v += step) t.push(Math.round(v * 1e6) / 1e6);
+  return t;
+}
+function yAxis(svg, ticks, Y, x0, x1, unit, narrow, titleText, plotTop, plotBot) {
+  const tickSize = narrow ? 10.5 : 12;
+  for (const t of ticks) {
+    const zero = Math.abs(t) < 1e-9;
+    svg.appendChild(sv("line", { x1: x0, x2: x1, y1: Y(t), y2: Y(t), stroke: zero ? INK : GRID, "stroke-width": zero ? 1.5 : 1 }));
+    const lab = unit === "%" ? num(t).replace(/\.0$/, "") + "%" : (t > 0 ? "+" : "") + num(t).replace(/\.0$/, "");
+    svg.appendChild(sv("text", { x: x0 - 6, y: Y(t) + 4, "text-anchor": "end", "font-size": tickSize, fill: AXIS, style: "font-variant-numeric:tabular-nums" }, lab));
+  }
+  const cy = (plotTop + plotBot) / 2;
+  svg.appendChild(sv("text", { x: 0, y: 0, transform: `translate(${narrow ? 11 : 14},${cy}) rotate(-90)`, "text-anchor": "middle", "font-size": narrow ? 11 : 12, fill: AXIS }, titleText));
+}
+
+// ---------------------------------------------------------------------------
+// Line chart (time series)
+// ---------------------------------------------------------------------------
+function lineChart(host, spec) {
+  host.textContent = "";
+  const W = Math.max(320, Math.round(host.clientWidth || 800));
+  const F = frame(W, spec), svg = F.svg, narrow = F.narrow, pad = F.pad;
+  const labelW = spec.lines.length ? Math.min(narrow ? 44 : 150, Math.max(...spec.lines.map(l => textW(narrow ? l.short : (l.dlabel || l.label), 12, l.strong ? 700 : 400))) + 22) : 0;
+  const L = pad + (narrow ? 38 : 50), R = W - pad - labelW, top = F.top, bot = top + plotH(330);
+  const pts = spec.lines.flatMap(l => l.values.filter(v => v != null));
+  let lo = pts.length ? Math.min(...pts) : 0, hi = pts.length ? Math.max(...pts) : 1;
+  if (spec.anchorZero || lo < 0 || lo < 0.4 * hi) lo = Math.min(lo, 0);
+  if (hi < 0) hi = 0;
+  const ticks = niceTicks(lo, hi, narrow ? 4 : 6), tlo = ticks[0], thi = ticks[ticks.length - 1];
+  const yrs = spec.years, X = i => L + (yrs.length > 1 ? i / (yrs.length - 1) : 0.5) * (R - L), Y = v => top + (thi - v) / (thi - tlo) * (bot - top);
+  yAxis(svg, ticks, Y, L, R, spec.unit, narrow, spec.yTitle, top, bot);
+
+  // x labels: bold, ink
+  const span = yrs.length - 1, step = span <= 10 ? 1 : span <= 20 ? 2 : span <= 40 ? (narrow ? 10 : 5) : (narrow ? 10 : 5);
+  yrs.forEach((y, i) => {
+    if (span > 10 && y % step !== 0) return;
+    svg.appendChild(sv("text", { x: X(i), y: bot + 18, "text-anchor": "middle", "font-size": narrow ? 10.5 : 12, "font-weight": 650, fill: INK }, String(y)));
+  });
+
+  // lines (benchmark last so it sits on top)
+  const order = spec.lines.slice().sort((a, b) => (a.marker ? 1 : 0) - (b.marker ? 1 : 0) || (a.strong ? 1 : 0) - (b.strong ? 1 : 0));
+  const ends = [];
+  for (const l of order) {
+    let d = "", pen = false;
+    l.values.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + X(i).toFixed(1) + "," + Y(v).toFixed(1); pen = true; });
+    const p = sv("path", { d, fill: "none", stroke: l.colour, "stroke-width": l.width || 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+    if (l.dash) p.setAttribute("stroke-dasharray", l.dash);
+    svg.appendChild(p);
+    let li = -1; for (let i = l.values.length - 1; i >= 0; i--) if (l.values[i] != null) { li = i; break; }
+    if (li >= 0) {
+      svg.appendChild(sv("circle", { cx: X(li), cy: Y(l.values[li]), r: 3, fill: l.colour, stroke: "#fff", "stroke-width": 1.5 }));
+      ends.push({ l, x: X(li), y: Y(l.values[li]) });
+    }
+  }
+  // direct labels at line ends, pushed apart so they don't collide
+  ends.sort((a, b) => a.y - b.y);
+  const gap = 15;
+  ends.forEach((e, i) => { e.ly = i === 0 ? e.y : Math.max(e.y, ends[i - 1].ly + gap); });
+  if (ends.length) {
+    const over = ends[ends.length - 1].ly - bot;
+    if (over > 0) for (let i = ends.length - 1; i >= 0; i--) ends[i].ly = i === ends.length - 1 ? ends[i].ly - over : Math.min(ends[i].ly, ends[i + 1].ly - gap);
+  }
+  for (const e of ends) {
+    const lx = R + 8;
+    if (Math.abs(e.ly - e.y) > 1 || e.x < R - 1) svg.appendChild(sv("path", { d: `M${e.x + 4},${e.y} L${lx - 2},${e.ly}`, stroke: "#c3c7cd", fill: "none" }));
+    svg.appendChild(sv("rect", { x: lx, y: e.ly - 4.5, width: 9, height: 9, rx: 2, fill: e.l.colour }));
+    svg.appendChild(sv("text", { x: lx + 13, y: e.ly + 4, "font-size": narrow ? 10.5 : 12, fill: e.l.strong ? INK : INK2, "font-weight": e.l.strong ? 700 : 400 }, narrow ? e.l.short : (e.l.dlabel || e.l.label)));
+  }
+  if (!spec.lines.length) svg.appendChild(sv("text", { x: (L + R) / 2, y: (top + bot) / 2, "text-anchor": "middle", "font-size": 14, fill: MUTED }, spec.empty || "Nothing selected."));
+
+  // hover layer: one full-height hit area per year
+  const hov = sv("g", { class: "hover-layer" }), cross = sv("line", { y1: top, y2: bot, stroke: "#9aa0a8", "stroke-width": 1, visibility: "hidden" });
+  const dots = sv("g"); hov.appendChild(cross); hov.appendChild(dots);
+  const tip = el("div", { class: "tip", hidden: "" });
+  const colW = (R - L) / Math.max(1, yrs.length - 1);
+  const show = i => {
+    const x = X(i); cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.setAttribute("visibility", "visible");
+    dots.textContent = "";
+    const rows = spec.lines.map(l => ({ l, v: l.values[i] })).sort((a, b) => (b.v ?? -1e9) - (a.v ?? -1e9));
+    rows.forEach(r => { if (r.v != null) dots.appendChild(sv("circle", { cx: x, cy: Y(r.v), r: 4, fill: r.l.colour, stroke: "#fff", "stroke-width": 1.5 })); });
+    fillTip(tip, String(yrs[i]), rows.map(r => ({ colour: r.l.colour, label: r.l.label, value: spec.fmt(r.v) })));
+    placeTip(host, tip, x, top, W);
+  };
+  const hide = () => { cross.setAttribute("visibility", "hidden"); dots.textContent = ""; tip.hidden = true; };
+  yrs.forEach((y, i) => {
+    const r = sv("rect", { x: X(i) - colW / 2, y: top, width: Math.max(colW, 2), height: bot - top, fill: "transparent" });
+    r.addEventListener("pointerenter", () => show(i)); r.addEventListener("pointerdown", () => show(i));
+    hov.appendChild(r);
+  });
+  hov.addEventListener("pointerleave", hide);
+  const kb = sv("rect", { x: L, y: top, width: R - L, height: bot - top, fill: "none", tabindex: 0, "aria-label": "Chart values by year. Use the left and right arrow keys." });
+  let ki = yrs.length - 1;
+  kb.addEventListener("focus", () => show(ki)); kb.addEventListener("blur", hide);
+  kb.addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft") ki = Math.max(0, ki - 1); else if (e.key === "ArrowRight") ki = Math.min(yrs.length - 1, ki + 1); else return;
+    e.preventDefault(); show(ki);
+  });
+  hov.appendChild(kb);
+  svg.appendChild(hov);
+  const H = footer(svg, W, bot + 32, narrow, pad);
+  finish(svg, W, H);
+  host.appendChild(svg); host.appendChild(tip);
+}
+
+// ---------------------------------------------------------------------------
+// Bar chart (single year), with the G7 average as an ink marker line
+// ---------------------------------------------------------------------------
+function barChart(host, spec) {
+  host.textContent = "";
+  const W = Math.max(320, Math.round(host.clientWidth || 800));
+  const F = frame(W, spec), svg = F.svg, narrow = F.narrow, pad = F.pad;
+  const L = pad + (narrow ? 38 : 50), R = W - pad - (spec.bench != null ? (narrow ? 8 : 12) : 0), top = F.top + 14, bot = top + plotH(300);
+  const vals = spec.bars.map(b => b.v).concat(spec.bench != null ? [spec.bench] : []).filter(v => v != null);
+  let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals); if (lo === hi) hi = 1;
+  const ticks = niceTicks(lo, hi, narrow ? 4 : 5), tlo = ticks[0], thi = ticks[ticks.length - 1];
+  const Y = v => top + (thi - v) / (thi - tlo) * (bot - top);
+  yAxis(svg, ticks, Y, L, R, spec.unit, narrow, spec.yTitle, top, bot);
+  const band = (R - L) / spec.bars.length, bw = Math.min(52, band * 0.62);
+  const hov = sv("g", { class: "hover-layer" }), tip = el("div", { class: "tip", hidden: "" });
+  spec.bars.forEach((b, i) => {
+    const cx = L + band * (i + 0.5);
+    svg.appendChild(sv("text", { x: cx, y: bot + 18 + (spec.bars.some(z => z.v < 0) ? 0 : 0), "text-anchor": "middle", "font-size": narrow ? 10.5 : 12.5, "font-weight": 700, fill: INK }, b.code));
+    if (b.v == null) { svg.appendChild(sv("text", { x: cx, y: Y(0) - 6, "text-anchor": "middle", "font-size": 11, fill: MUTED }, "n/a")); }
+    else {
+      const y0 = Y(0), y1 = Y(b.v), x0 = cx - bw / 2, x1 = cx + bw / 2, h = Math.abs(y1 - y0), r = Math.min(4, h / 2, bw / 2);
+      const d = b.v >= 0
+        ? `M${x0},${y0} V${y1 + r} Q${x0},${y1} ${x0 + r},${y1} H${x1 - r} Q${x1},${y1} ${x1},${y1 + r} V${y0} Z`
+        : `M${x0},${y0} V${y1 - r} Q${x0},${y1} ${x0 + r},${y1} H${x1 - r} Q${x1},${y1} ${x1},${y1 - r} V${y0} Z`;
+      svg.appendChild(sv("path", { d, fill: b.colour }));
+      if (bw >= 22) svg.appendChild(sv("text", { x: cx, y: b.v >= 0 ? y1 - 5 : y1 + 13, "text-anchor": "middle", "font-size": 11.5, fill: INK, "font-weight": b.strong ? 700 : 400, style: "font-variant-numeric:tabular-nums" }, spec.label(b.v)));
+    }
+    const hit = sv("rect", { x: L + band * i, y: top, width: band, height: bot - top + 24, fill: "transparent" });
+    const on = () => { fillTip(tip, b.name, b.tip); placeTip(host, tip, cx, top, W); };
+    hit.addEventListener("pointerenter", on); hit.addEventListener("pointerdown", on);
+    hov.appendChild(hit);
+  });
+  if (spec.bench != null) {
+    const yb = Y(spec.bench);
+    svg.appendChild(sv("line", { x1: L, x2: R, y1: yb, y2: yb, stroke: INK, "stroke-width": 2, "stroke-dasharray": "6 4" }));
+    const t = `G7 average: ${spec.label(spec.bench)}`, tw = textW(t, 12, 700) + 10;
+    svg.appendChild(sv("rect", { x: R - tw, y: yb - 20, width: tw, height: 16, fill: "#ffffff", opacity: 0.9 }));
+    svg.appendChild(sv("text", { x: R - 5, y: yb - 8, "text-anchor": "end", "font-size": 12, "font-weight": 700, fill: INK }, t));
+  }
+  hov.addEventListener("pointerleave", () => tip.hidden = true);
+  svg.appendChild(hov);
+  const H = footer(svg, W, bot + 34, narrow, pad);
+  finish(svg, W, H);
+  host.appendChild(svg); host.appendChild(tip);
+}
+
+function fillTip(tip, title, rows) {
+  tip.textContent = ""; tip.appendChild(el("div", { class: "t" }, title));
+  for (const r of rows) {
+    const row = el("div", { class: "r" }), sw = el("i");
+    sw.style.background = r.colour || "transparent"; row.appendChild(sw);
+    row.appendChild(el("span", null, r.label)); row.appendChild(el("b", null, r.value));
+    tip.appendChild(row);
+  }
+  tip.hidden = false;
+}
+function placeTip(host, tip, x, y, W) {
+  const s = host.clientWidth / W, tw = tip.offsetWidth;
+  let left = x * s + 14; if (left + tw > host.clientWidth) left = x * s - tw - 14; if (left < 0) left = 0;
+  tip.style.left = left + "px"; tip.style.top = y * s + "px";
+}
+
+// ---------------------------------------------------------------------------
+// Tables (every chart has one)
+// ---------------------------------------------------------------------------
+function renderTable(t) {
+  const w = $("table"); w.textContent = "";
+  const tb = el("table"), th = el("thead"), hr = el("tr");
+  t.header.forEach(h => hr.appendChild(el("th", { scope: "col" }, h)));
+  th.appendChild(hr); tb.appendChild(th);
+  const body = el("tbody");
+  t.rows.forEach(r => {
+    const tr = el("tr", r.total ? { class: "total" } : null);
+    r.cells.forEach((v, i) => {
+      if (i === 0) { tr.appendChild(el("td", null, v)); return; }
+      const sgn = t.signed === true || (Array.isArray(t.signed) && t.signed[i]);
+      const cls = v == null ? "na" : sgn && v <= -0.05 ? "neg" : sgn && v >= 0.05 ? "pos" : null;
+      tr.appendChild(el("td", cls ? { class: cls } : null, v == null ? "–" : sgn ? signed(v) : num(v)));
+    });
+    body.appendChild(tr);
+  });
+  tb.appendChild(body); w.appendChild(tb);
+  $("table-title").textContent = t.title; $("table-note").textContent = t.note;
+  requestAnimationFrame(() => { if (t.scrollEnd) w.scrollLeft = w.scrollWidth; });
+}
+
+// ---------------------------------------------------------------------------
+// Views
+// ---------------------------------------------------------------------------
+let current = null;
+const late = (m, names, from) => names.map(n => [n, firstYear(m, n)]).filter(([, f]) => f != null && f > from);
+const lateNote = (list) => list.length ? " Series begin later for " + list.map(([n, f]) => `${n} (${f})`).join(", ") + "." : "";
+const netDebtCallout = () => `Canada's net debt is low by international standards partly because the financial assets of the Canada and Quebec Pension Plans are netted against government debt. `;
+
+function viewCountries() {
+  const m = MBY[S.measure], yrs = range(S.from, S.to), gapMode = S.gap && BENCH;
+  const names = S.countries.filter(n => !(gapMode && n === BENCH));
+  const bench = BENCH ? M.seriesWindow(series(S.measure, BENCH), YEARS, S.from, S.to) : null;
+  const lines = names.map(n => {
+    let v = M.seriesWindow(series(S.measure, n), YEARS, S.from, S.to);
+    if (gapMode) v = M.gapFromBenchmark(v, bench);
+    const isB = CBY[n].role === "benchmark", isM = n === MAIN;
+    return { name: n, label: n, short: code(n), colour: colourOf(n), values: v, strong: isM, marker: isB,
+      width: isM ? 3 : isB ? 1.75 : 2, dash: isB ? "6 4" : null };
+  });
+  const title = gapMode ? `${m.long_label}: gap from the G7 average, ${S.from}–${S.to}` : `${m.long_label}, ${S.from}–${S.to}`;
+  const subtitle = gapMode
+    ? `Each country's general government ${m.long_label.toLowerCase()} minus the G7 average, in percentage points of GDP.`
+    : `General government ${m.long_label.toLowerCase()} as a share of GDP, by country.`;
+  const fmt = gapMode ? pts : pct;
+  lineChart($("chart"), { title, subtitle, legend: lines.map(l => ({ label: l.label, colour: l.colour, marker: l.marker })),
+    lines, years: yrs, unit: gapMode ? "pts" : "%", yTitle: gapMode ? "Percentage points of GDP" : "Per cent of GDP",
+    anchorZero: S.measure.includes("debt"), fmt, empty: "Select at least one country in the panel." });
+  const lateList = late(S.measure, names, S.from);
+  current = { view: "countries", year: S.to, table: {
+    title: gapMode ? `Gap from the G7 average, percentage points of GDP` : `${m.long_label}, per cent of GDP`,
+    header: [gapMode ? "Country (pts of GDP)" : "Country (% of GDP)", ...yrs.map(String)],
+    rows: lines.map(l => ({ cells: [l.name, ...l.values], total: l.marker })).sort((a, b) => (a.total ? 1 : 0) - (b.total ? 1 : 0)),
+    signed: gapMode || S.measure === "balance", scrollEnd: true,
+    note: "– = not available." + lateNote(lateList) + (gapMode ? " The G7 average is available from 2001." : "") } };
+  renderKPIs(rankCards(S.measure, S.to, false));
+  callout(S.measure === "net_debt" ? netDebtCallout() : null);
+}
+
+function viewMeasures() {
+  const yrs = range(S.from, S.to), c = S.mCountry, k = S.mCompare;
+  const lines = [];
+  for (const id of S.mMeasures) {
+    const m = MBY[id];
+    lines.push({ name: m.label, label: k ? `${m.label}, ${c}` : m.label, dlabel: k ? `${m.label} (${code(c)})` : m.label, short: m.label.split(" ")[0].slice(0, 5), colour: m.colour,
+      values: M.seriesWindow(series(id, c), YEARS, S.from, S.to), width: 2.5, strong: true });
+    if (k) lines.push({ name: m.label, label: `${m.label}, ${k}`, dlabel: `${m.label} (${code(k)})`, short: code(k), colour: m.colour, dash: "5 4", width: 1.75,
+      values: M.seriesWindow(series(id, k), YEARS, S.from, S.to) });
+  }
+  const legend = S.mMeasures.map(id => ({ label: MBY[id].label, colour: MBY[id].colour }));
+  if (k) legend.push({ label: `Dashed: ${k}`, colour: INK, marker: true });
+  const title = `${c}${k ? " and " + k : ""}, ${S.from}–${S.to}`;
+  const subtitle = `General government ${S.mMeasures.map(id => MBY[id].label.toLowerCase()).join(", ").replace(/, ([^,]*)$/, " and $1") || "finances"} as a share of GDP` + (k ? `. Solid lines are ${c}; dashed lines are ${k}.` : ".");
+  lineChart($("chart"), { title, subtitle, legend: legend.length > 1 ? legend : [], lines,
+    years: yrs, unit: "%", yTitle: "Per cent of GDP", anchorZero: true, fmt: pct, empty: "Turn on at least one measure in the panel." });
+  const lateList = [c, k].filter(Boolean).flatMap(n => S.mMeasures.map(id => [n, firstYear(id, n)])).filter(([, f]) => f != null && f > S.from);
+  const seen = {}; const lateU = lateList.filter(([n]) => seen[n] ? false : (seen[n] = true));
+  current = { view: "measures", year: S.to, table: {
+    title: `${title}, per cent of GDP`, header: ["Measure (% of GDP)", ...yrs.map(String)],
+    rows: lines.map(l => ({ cells: [l.label, ...l.values] })),
+    signed: false, scrollEnd: true, note: "– = not available." + lateNote(lateU) } };
+  // KPI cards: the first three measures (selected first), for the end year
+  const pick = S.mMeasures.concat(MID.filter(id => !S.mMeasures.includes(id))).slice(0, 3);
+  renderKPIs(pick.map(id => {
+    const v = val(id, c, S.to), v0 = val(id, c, S.from), vk = k ? val(id, k, S.to) : null;
+    return { label: `${MBY[id].label}, ${c}, ${S.to}`, value: pct(v),
+      detail: k ? `${k}: ${pct(vk)}` : `Change since ${S.from}: ${v != null && v0 != null ? pts(v - v0) : "n/a"}` };
+  }));
+  callout(S.mMeasures.includes("net_debt") && (c === MAIN || k === MAIN) ? netDebtCallout() : null);
+}
+
+function viewSnapshot() {
+  const m = MBY[S.measure], ch = S.change, y = S.year, b = S.base;
+  const get = n => ch ? M.changeBetween(series(S.measure, n), YEARS, b, y) : val(S.measure, n, y);
+  let bars = COUNTRIES_ONLY.map(n => ({ name: n, code: code(n), v: get(n), strong: n === MAIN,
+    colour: n === MAIN ? colourOf(MAIN) : OTHER }));
+  if (S.sort) bars.sort((p, q) => (q.v ?? -1e9) - (p.v ?? -1e9));
+  const benchV = BENCH ? get(BENCH) : null;
+  const fmt = ch ? pts : pct;
+  bars.forEach(z => z.tip = ch
+    ? [{ colour: z.colour, label: String(b), value: pct(val(S.measure, z.name, b)) }, { colour: z.colour, label: String(y), value: pct(val(S.measure, z.name, y)) },
+       { colour: z.colour, label: "Change", value: pts(z.v) }, { colour: INK, label: "G7 average change", value: pts(benchV) }]
+    : [{ colour: z.colour, label: m.label, value: pct(z.v) }, { colour: INK, label: "G7 average", value: pct(benchV) }]);
+  const title = ch ? `Change in ${m.long_label.toLowerCase()}, ${b}–${y}` : `${m.long_label}, ${y}`;
+  const subtitle = ch ? `Change in general government ${m.long_label.toLowerCase()} between ${b} and ${y}, in percentage points of GDP.`
+                      : `General government ${m.long_label.toLowerCase()} as a share of GDP, G7 countries.`;
+  const legend = [{ label: MAIN, colour: colourOf(MAIN) }, { label: "Other G7 countries", colour: OTHER }];
+  if (benchV != null) legend.push({ label: "G7 average", colour: INK, marker: true });
+  barChart($("chart"), { title, subtitle, legend, bars, bench: benchV, unit: ch ? "pts" : "%",
+    yTitle: ch ? "Percentage points of GDP" : "Per cent of GDP", label: v => ch ? signed(v) : num(v) });
+  const order = bars.map(z => z.name).concat(BENCH ? [BENCH] : []);
+  current = { view: "single-year", year: y, table: ch ? {
+      title: `${m.long_label}: ${b}, ${y} and change`, header: ["Country", `${b} (% of GDP)`, `${y} (% of GDP)`, "Change (pts of GDP)"],
+      rows: order.map(n => ({ cells: [n, val(S.measure, n, b), val(S.measure, n, y), get(n)], total: n === BENCH })),
+      signed: [false, S.measure === "balance", S.measure === "balance", true], note: "– = not available. Changes are computed from the published values." }
+    : {
+      title: `All measures, ${y}`, header: ["Country", ...MID.map(id => `${MBY[id].label} (% of GDP)`)],
+      rows: order.map(n => ({ cells: [n, ...MID.map(id => val(id, n, y))], total: n === BENCH })),
+      signed: [false, ...MID.map(id => id === "balance")], note: "– = not available. Rows follow the chart order." } };
+  renderKPIs(rankCards(S.measure, y, ch, b));
+  callout(S.measure === "net_debt" ? netDebtCallout() : null);
+}
+
+function callout(text) {
+  const c = $("callout"); c.textContent = "";
+  if (!text) { c.hidden = true; return; }
+  c.appendChild(document.createTextNode(text));
+  const a = el("a", { href: "#v=notes&s=comparing" }, "More on comparing countries in the Notes.");
+  a.addEventListener("click", e => { e.preventDefault(); openNotes("comparing"); });
+  c.appendChild(a); c.hidden = false;
+}
+
+// ---------------------------------------------------------------------------
+// Notes tab
+// ---------------------------------------------------------------------------
+function citeText() { return `${D.meta.author}, Finances of the Nation ${D.meta.tool_name}, last modified ${D.meta.built}, ${D.meta.tool_url}`; }
+function renderNotes() {
+  const n = $("notes"); n.textContent = "";
+  const h = (id, t) => n.appendChild(el("h2", { id: "notes-" + id }, t));
+  const p = (t) => { const e = el("p"); if (typeof t === "string") e.textContent = t; else t.forEach(x => e.appendChild(typeof x === "string" ? document.createTextNode(x) : x)); n.appendChild(e); return e; };
+  const a = (href, t) => el("a", { href, target: "_blank", rel: "noopener" }, t);
+
+  h("definitions", "Definitions");
+  const dl = el("dl");
+  for (const m of MEAS) {
+    const dt = el("dt"), k = el("i"); k.style.background = m.colour; dt.appendChild(k); dt.appendChild(document.createTextNode(m.long_label));
+    dl.appendChild(dt); dl.appendChild(el("dd", null, m.definition));
+  }
+  n.appendChild(dl);
+
+  h("method", "Data and method");
+  const tabs = D.meta.tables.map(t => t.replace(/^Table\s*/i, ""));
+  p(`All figures are for general government on a national accounts basis, as a share of nominal GDP. They come from the International Fiscal Comparisons section (Tables ${tabs[0]}–${tabs[tabs.length - 1]}) of the Fiscal Reference Tables (${D.meta.edition}), which in turn draw on IMF data (${D.meta.source.replace(/\.$/, "")}).`);
+  if (D.meta.g7_note) p(`The G7 average is ${D.meta.g7_note.replace(/^G7 average\s*/i, "").replace(/\.\s*$/, "")}. It is available from ${firstYear(MID[0], BENCH) || 2001}, when data for all seven countries begin.`);
+  p("Coverage varies by country and measure. The first year with data for each series is:");
+  const cw = el("div", { class: "tablewrap" }), ct = el("table"), chd = el("thead"), chr = el("tr");
+  ["Country", ...MEAS.map(m => m.label)].forEach(t => chr.appendChild(el("th", { scope: "col" }, t)));
+  chd.appendChild(chr); ct.appendChild(chd);
+  const cb = el("tbody");
+  for (const c of NAMES) { const tr = el("tr", c === BENCH ? { class: "total" } : null); tr.appendChild(el("td", null, c)); MID.forEach(id => tr.appendChild(el("td", null, String(firstYear(id, c) ?? "–")))); cb.appendChild(tr); }
+  ct.appendChild(cb); cw.appendChild(ct); n.appendChild(cw);
+  p("Gaps from the G7 average, changes between years and rankings are calculated in this tool from the published values.");
+
+  h("comparing", "Comparing countries");
+  p([netDebtCallout(), "Canada's gross debt includes public-sector employee pension liabilities, which not every country records the same way. For Canadian governments on a public accounts basis, see the Finances of the Nation ",
+     a("https://financesofthenation.ca/", "government revenue and expenditure data"), "."]);
+
+  h("sources", "Sources");
+  p(["Department of Finance Canada, ", a("https://www.canada.ca/en/department-finance/services/publications/fiscal-reference-tables.html", `Fiscal Reference Tables (${D.meta.edition})`),
+     `, International Fiscal Comparisons, Tables ${tabs.join(", ")}. The underlying data are from the IMF `, a("https://www.imf.org/en/Publications/WEO", "World Economic Outlook"),
+     " and ", a("https://www.imf.org/en/Publications/FM", "Fiscal Monitor"), "."]);
+  const dlb = el("button", { class: "btn" }, "Download the full dataset (CSV)");
+  dlb.addEventListener("click", downloadFull);
+  n.appendChild(dlb);
+
+  h("deviations", "Differences from official figures");
+  p(`None. Values match the published tables exactly (three decimals in the downloads; one decimal on screen). Data last updated ${D.meta.built} from ${D.meta.frt_file}.`);
+
+  h("cite", "How to cite");
+  const c = el("p", { class: "cite" });
+  c.appendChild(document.createTextNode(`${D.meta.author}, `)); c.appendChild(el("em", null, `Finances of the Nation ${D.meta.tool_name}`));
+  c.appendChild(document.createTextNode(`, last modified ${D.meta.built}, `)); c.appendChild(a(D.meta.tool_url, D.meta.tool_url));
+  n.appendChild(c);
+
+  h("contact", "Questions or comments?");
+  p(["Email ", el("a", { href: "mailto:" + D.meta.contact }, D.meta.contact), "."]);
+  if (D.meta.thanks) { h("thanks", "Acknowledgements"); p(D.meta.thanks); }
+
+  h("licence", "Licence");
+  const L = D.meta.licence;
+  p([`© ${L.year} Finances of the Nation. This tool, its charts and its data downloads are licensed under a Creative Commons Attribution 4.0 International licence (`, a(L.url, L.name),
+     "). You may share and adapt the material for any purpose, including commercially, as long as you give appropriate credit, link to the licence and indicate if changes were made."]);
+  p("Suggested attribution: " + citeText() + ". " + L.name + ".");
+  p(L.source_terms);
+  if (notesSection) { const t = $("notes-" + notesSection); if (t) requestAnimationFrame(() => t.scrollIntoView({ block: "start" })); }
+}
+function openNotes(section) { notesSection = section; S.view = "notes"; update(); }
+
+function renderFooter() {
+  const f = $("footer"), L = D.meta.licence; f.textContent = "";
+  const icons = sv("svg", { viewBox: "0 0 44 20", role: "img", "aria-label": "Creative Commons, Attribution" });
+  icons.appendChild(sv("circle", { cx: 10, cy: 10, r: 9, fill: "none", stroke: MUTED, "stroke-width": 1.6 }));
+  icons.appendChild(sv("text", { x: 10, y: 13.6, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, fill: MUTED, "font-family": FONT }, "cc"));
+  icons.appendChild(sv("circle", { cx: 33, cy: 10, r: 9, fill: "none", stroke: MUTED, "stroke-width": 1.6 }));
+  icons.appendChild(sv("circle", { cx: 33, cy: 5.6, r: 1.7, fill: MUTED }));
+  icons.appendChild(sv("path", { d: "M30.4 8.4h5.2v4.4h-1.5v3.6h-2.2v-3.6h-1.5z", fill: MUTED }));
+  f.appendChild(icons);
+  const s = el("span");
+  s.appendChild(document.createTextNode(`© ${L.year} Finances of the Nation. Licensed under `));
+  s.appendChild(el("a", { href: L.url, rel: "license", target: "_blank" }, L.name));
+  s.appendChild(document.createTextNode(". " + L.short));
+  f.appendChild(s);
+}
+
+// ---------------------------------------------------------------------------
+// Downloads and feedback
+// ---------------------------------------------------------------------------
+function fileBase() { return `${SLUG}-${current.year}-${current.view}`; }
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  // embedded: the iframe is as tall as the tool, so place the message near the bottom of the visible part of the page
+  if (VIEW) { t.style.position = "absolute"; t.style.bottom = "auto"; t.style.top = Math.max(0, VIEW.top + VIEW.height - 64) + "px"; }
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2000); }
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob), a = el("a", { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+const csvCell = v => { if (v == null) return ""; const s = String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const round3 = v => typeof v === "number" ? Math.round(v * 1000) / 1000 : v;
+function csvFooter() {
+  const L = D.meta.licence;
+  return [[], [`Source: Department of Finance Canada, Fiscal Reference Tables (${D.meta.edition}); ${D.meta.source}`],
+    [`Citation: ${citeText()}`], [`Licence: ${L.name} (${L.url}). © ${L.year} Finances of the Nation. ${L.short}`]];
+}
+function downloadCSV(t, name) {
+  const rows = [t.header, ...t.rows.map(r => r.cells.map(round3)), ...csvFooter()];
+  saveBlob(new Blob(["﻿" + rows.map(r => r.map(csvCell).join(",")).join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" }), name);
+  toast("CSV downloaded");
+}
+function downloadFull() {
+  const rows = [["measure", "measure_id", "country", "year", "percent_of_gdp"]];
+  for (const m of MEAS) for (const c of NAMES) YEARS.forEach((y, i) => rows.push([m.long_label, m.id, c, y, series(m.id, c)[i]]));
+  downloadCSV({ header: rows[0], rows: rows.slice(1).map(r => ({ cells: r })) }, `${SLUG}-${YL}-full-dataset.csv`);
+}
+function downloadPNG() {
+  const svg = $("chart").querySelector("svg"); if (!svg) return;
+  const clone = svg.cloneNode(true); clone.querySelectorAll(".hover-layer").forEach(g => g.remove());
+  clone.setAttribute("xmlns", NS);
+  const W = +svg.getAttribute("width"), H = +svg.getAttribute("height"), img = new Image();
+  img.onload = () => {
+    const cv = document.createElement("canvas"); cv.width = W * 2; cv.height = H * 2;
+    const ctx = cv.getContext("2d"); ctx.scale(2, 2); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H); ctx.drawImage(img, 0, 0, W, H);
+    cv.toBlob(b => { saveBlob(b, fileBase() + ".png"); toast("PNG downloaded"); }, "image/png");
+  };
+  img.onerror = () => toast("Could not create the image in this browser");
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+}
+function copyLink() {
+  const url = HOST ? HOST.location.href : PAGE ? PAGE + location.hash : location.href, done = () => toast("Link to this view copied");
+  const fallback = () => { const ta = el("textarea"); ta.value = url; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (e) { toast("Copy the address from your browser"); } ta.remove(); };
+  try { navigator.clipboard.writeText(url).then(done, fallback); } catch (e) { fallback(); }
+}
+
+// ---------------------------------------------------------------------------
+// Layout for narrow screens and embedding (as in the Government Spending Explorer)
+//   html.narrow: the tool is narrower than NARROW px (iPad portrait, narrow page columns, phones):
+//                results first, and the settings docked below the chart in one panel with tabs
+//   html.phone:  narrower than PHONE px
+//   html.emb:    inside an iframe whose page lets the tool follow its scrolling, so the sidebar and
+//                the pinned summary bar are placed by script
+// ---------------------------------------------------------------------------
+var NARROW = 1000, PHONE = 560, ROOT = document.documentElement;
+var IN_FRAME = window.parent !== window, VIEW = null, wasNarrow = null;
+// Embedded in a page on the same site (the usual case on financesofthenation.ca): the tool sizes its
+// own iframe, follows the page's scrolling, and keeps the page's address in step with the view, so
+// the embed code is just an iframe. On another site it falls back to the postMessage protocol below.
+var HOST = null, FRAME = null, PAGE = null;   // PAGE: address of the embedding page on another site ({fonPage})
+try { if (IN_FRAME && window.frameElement && window.parent.document) { HOST = window.parent; FRAME = window.frameElement; } } catch (e) { HOST = null; FRAME = null; }
+function hostView() { var r = FRAME.getBoundingClientRect(); VIEW = { top: -r.top, height: HOST.innerHeight }; }
+// on another site, ?embed in the iframe's address hides the tool's own logo and title
+if (IN_FRAME && !HOST && /[?&]embed\b/.test(location.search)) ROOT.classList.add('embedded');
+if (HOST) {
+  ROOT.classList.add("emb");
+  // data-fon-masthead="show" on the iframe keeps the tool's own logo and title
+  if (FRAME.getAttribute("data-fon-masthead") !== "show") ROOT.classList.add("embedded");
+  FRAME.setAttribute("scrolling", "no"); FRAME.style.overflow = "hidden"; FRAME.style.display = "block"; FRAME.style.border = "0";
+  hostView();
+  var hostQueued = false;
+  var onHost = function () {
+    if (hostQueued) return; hostQueued = true;
+    HOST.requestAnimationFrame(function () { hostQueued = false; hostView(); placeFloat(); });
+  };
+  HOST.addEventListener("scroll", onHost, { passive: true });
+  HOST.addEventListener("resize", onHost);
+}
+function isNarrow() { return ROOT.classList.contains("narrow"); }
+// charts are about 18% shorter on tablet widths so the chart and its settings fit together; full height on phones
+function plotH(h) { return ROOT.classList.contains("narrow") && !ROOT.classList.contains("phone") ? Math.round(h * 0.82) : h; }
+function layout() {
+  var w = ROOT.clientWidth, narrow = w < NARROW;
+  ROOT.classList.toggle("narrow", narrow);
+  ROOT.classList.toggle("phone", w < PHONE);
+  ROOT.classList.toggle("notes-on", S.view === "notes");
+  if (narrow === wasNarrow) return;
+  wasNarrow = narrow;
+  document.getElementById("intro").open = !narrow;
+}
+// Settings panel tabs (narrow screens): each settings section shown for this view is one tab
+var PANE = {};
+function paneSections() { return Array.prototype.filter.call(document.querySelectorAll(".sidebar section[data-views]"), function (s) { return !s.hidden; }); }
+function buildDock() {
+  var v = S.view === "notes" ? lastChartView : S.view, secs = paneSections(), cur = Math.min(PANE[v] || 0, secs.length - 1);
+  secs.forEach(function (s, i) { s.classList.toggle("on", i === cur); });
+  var titles = secs.map(function (s) { var h = s.querySelector(".sec-head"); return h ? h.firstChild.textContent.trim() : "Settings"; });
+  document.getElementById("dock-head").innerHTML = '<div class="dock-title">Settings</div>' + (secs.length < 2 ? "" : '<div class="dock-tabs" role="tablist" aria-label="Settings">' + titles.map(function (t, i) {
+    return '<button type="button" role="tab" data-pane-btn="' + i + '" aria-selected="' + (i === cur) + '">' + t + "</button>";
+  }).join("") + "</div>");
+}
+document.getElementById("dock-head").addEventListener("click", function (e) {
+  var b = e.target.closest("[data-pane-btn]"); if (!b) return;
+  PANE[S.view === "notes" ? lastChartView : S.view] = +b.getAttribute("data-pane-btn");
+  buildDock(); postHeight(); placeFloat();
+});
+function getView() {
+  if (VIEW) return VIEW;
+  if (IN_FRAME) return null;   // embedded without scroll reports: nothing floats
+  return { top: window.pageYOffset, height: window.innerHeight };
+}
+function docTop(e) { return e.getBoundingClientRect().top + window.pageYOffset; }
+function scrollToEl(e) {
+  var y = docTop(e) - 8;
+  if (HOST) HOST.scrollTo({ top: FRAME.getBoundingClientRect().top + HOST.pageYOffset + y, behavior: "smooth" });
+  else if (VIEW) { try { window.parent.postMessage({ fonScrollTo: y }, "*"); } catch (err) { /* ignore */ } }
+  else window.scrollTo({ top: y, behavior: "smooth" });
+}
+var pinKey = "";
+function escP(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
+function pinHTML() {
+  var out = "";
+  document.querySelectorAll("#kpis .kpi").forEach(function (k) {
+    var l = k.querySelector(".k-lbl"), v = k.querySelector(".val");
+    if (!l || !v || !v.textContent) return;
+    out += '<span class="pin-k"><span class="pin-l" title="' + escP(l.textContent) + '">' + escP(l.textContent) + "</span><b>" + escP(v.textContent) + "</b></span>";
+  });
+  return out + (isNarrow() ? '<button type="button" class="btn pin-go" id="pin-go">Chart &uarr;</button>' : "");
+}
+function placeFloat() {
+  var v = getView(), pin = document.getElementById("pin"), side = document.querySelector(".sidebar"), narrow = isNarrow();
+  var show = false, pinH = 0, kp = document.getElementById("kpis");
+  if (v && S.view !== "notes" && kp.offsetHeight) {
+    var lay = document.querySelector(".grid");
+    var kb = docTop(kp) + kp.offsetHeight, lb = docTop(lay) + lay.offsetHeight;
+    show = v.top > kb - 6 && v.top < lb - 80;
+  }
+  if (show) {
+    var html = pinHTML();
+    if (html !== pinKey) {
+      document.getElementById("pin-in").innerHTML = html; pinKey = html;
+      var go = document.getElementById("pin-go");
+      if (go) go.addEventListener("click", function () { scrollToEl(document.querySelector(".tabs")); });
+    }
+    pin.classList.add("show");
+    if (VIEW) pin.style.top = v.top + "px";
+    pinH = pin.offsetHeight;
+  } else pin.classList.remove("show");
+}
+function postHeight() {
+  var h = Math.ceil(document.body.getBoundingClientRect().height);
+  if (HOST) { if (FRAME.style.height !== h + "px") FRAME.style.height = h + "px"; return; }
+  try { if (IN_FRAME) window.parent.postMessage({ fonHeight: h }, "*"); } catch (e) { /* ignore */ }
+}
+try { if (window.ResizeObserver && IN_FRAME) new ResizeObserver(function () { postHeight(); }).observe(document.body); } catch (e) { /* ignore */ }
+window.addEventListener("scroll", function () { if (!VIEW) placeFloat(); }, { passive: true });
+window.addEventListener("message", function (e) {
+  if (HOST || e.source !== window.parent || !e.data) return;
+  if (typeof e.data.fonPage === 'string' && /^https?:\/\//.test(e.data.fonPage)) PAGE = e.data.fonPage.split('#')[0];
+  if (!e.data.fonView) return;
+  var v = e.data.fonView;
+  if (!isFinite(v.top) || !isFinite(v.height)) return;
+  var first = !VIEW;
+  VIEW = { top: +v.top, height: +v.height };
+  if (first) ROOT.classList.add("emb");
+  placeFloat();
+  if (first) postHeight();
+});
+// Keep the selected view tab visible when the tab row scrolls sideways
+function revealTab() {
+  var row = document.querySelector(".tabs"), b = row.querySelector('[aria-selected="true"]');
+  if (!b) return;
+  var l = b.offsetLeft - row.offsetLeft, r = l + b.offsetWidth;
+  if (l < row.scrollLeft) row.scrollLeft = Math.max(0, l - 16);
+  else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth + 16;
+  tabEdges();
+}
+function tabEdges() {
+  var row = document.querySelector(".tabs");
+  row.classList.toggle("more-l", row.scrollLeft > 2);
+  row.classList.toggle("more-r", row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
+}
+document.querySelector(".tabs").addEventListener("scroll", tabEdges, { passive: true });
+
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+function update() {
+  if (S.view !== "notes") lastChartView = S.view;
+  layout();
+  syncSidebar();
+  buildDock();
+  const v = S.view === "notes" ? lastChartView : S.view;
+  if (S.view === "notes") renderNotes();
+  else {
+    if (v === "countries") viewCountries(); else if (v === "measures") viewMeasures(); else viewSnapshot();
+    renderTable(current.table);
+  }
+  writeHash(); revealTab(); postHeight(); placeFloat();
+}
+
+document.querySelectorAll(".y-first").forEach(e => e.textContent = Y0);
+document.querySelectorAll(".y-last").forEach(e => e.textContent = YL);
+readHash();
+initSidebar();
+renderFooter();
+if (S.view === "notes") { lastChartView = "countries"; }
+update();
+let rt, lastW = $("chart").clientWidth;
+window.addEventListener("resize", () => { layout(); placeFloat(); clearTimeout(rz); rz = setTimeout(() => { revealTab(); postHeight(); placeFloat(); }, 150); });
+let rz;
+new ResizeObserver(() => { const w = $("chart").clientWidth; if (w === lastW || S.view === "notes") return; lastW = w; clearTimeout(rt); rt = setTimeout(update, 120); }).observe($("chart"));
+window.addEventListener("hashchange", () => { readHash(); update(); });
+})();
+// Tab row: arrow buttons for mouse users when tabs are off to the side (touch screens swipe instead)
+(function () {
+  var row = document.querySelector(".tabs"); if (!row) return;
+  var wrap = document.createElement("div"); wrap.className = "tabs-wrap";
+  row.parentNode.insertBefore(wrap, row); wrap.appendChild(row);
+  ["l", "r"].forEach(function (d) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "tab-arrow " + d; b.tabIndex = -1;   // keyboard users move between tabs with the arrow keys
+    b.setAttribute("aria-label", d === "l" ? "Show earlier tabs" : "Show more tabs");
+    b.innerHTML = d === "l" ? "&#8249;" : "&#8250;";
+    b.addEventListener("click", function () { row.scrollBy({ left: (d === "l" ? -1 : 1) * row.clientWidth * 0.7, behavior: "smooth" }); });
+    wrap.appendChild(b);
+  });
+  function edges() {
+    wrap.classList.toggle("more-l", row.scrollLeft > 2);
+    wrap.classList.toggle("more-r", row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
+    Array.prototype.forEach.call(wrap.querySelectorAll(".tab-arrow"), function (b) { b.style.height = row.clientHeight + "px"; });
+  }
+  row.addEventListener("scroll", edges, { passive: true });
+  window.addEventListener("resize", edges);
+  try { new ResizeObserver(edges).observe(row); } catch (e) { /* older browsers: scroll and resize still update it */ }
+  edges();
+})();
+</script>
+</body>
+</html>

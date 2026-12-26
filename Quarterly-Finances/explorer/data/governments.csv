@@ -1,0 +1,7 @@
+id,csv_name,name,short,type
+ALL,General governments,All governments (consolidated),All,total
+FED,Federal general government,Federal government,Federal,level
+PT,Provincial and territorial general governments,Provincial and territorial governments,Prov/terr,level
+LOC,Local general governments,Local governments,Local,level
+CPP,Canada Pension Plan,Canada Pension Plan,CPP,pension
+QPP,Quebec Pension Plan,Quebec Pension Plan,QPP,pension

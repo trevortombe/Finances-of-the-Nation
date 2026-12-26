@@ -1,0 +1,6 @@
+id,label,parent,children
+rev,Revenue by source,rev,pit.cit.csi.tpi.tfrom.inv.gbe.roy.sgs
+exp,Expenditure by type,exp,fexp.thh.sub.tto.tnr.int
+tpi,Taxes on production and imports,tpi,sales.excise.customs.propt.lic
+thh,Transfers to households,thh,oas.ei.ccb.fya.ctc.vet.rsg.ofth.sa.octh
+tto,Transfers to other governments,tto,cht.cst.chst.cap.tff.taxag.ol

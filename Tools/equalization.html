@@ -1,0 +1,2279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Equalization Simulator</title>
+<meta name="description" content="Finances of the Nation equalization payments simulator: explore how Canada's equalization program allocates payments under alternative scenarios.">
+<!--
+  Finances of the Nation -- Equalization Payments Simulator
+  ---------------------------------------------------------
+  This is the editable template. It runs as-is when opened in a browser
+  (after build.R has written data.js). build.R inlines data.js, eq_model.js
+  and the logo into a single self-contained equalization.html.
+
+  Where things live:
+    * data/*.csv      -> all inputs (edit these for annual updates, then run build.R)
+    * eq_model.js     -> the equalization formula (port of setup.R / server.R)
+    * this file       -> layout (HTML), styling (CSS) and the interface (JS below)
+-->
+<style>
+  :root {
+    --fon-red: #a71e23;
+    --eq-blue: #396ab1;
+    --fc-red: #cc2529;
+    --ink: #1f2328;
+    --ink-2: #4a5059;
+    --muted: #6b717b;
+    --line: #e2e4e8;
+    --line-2: #eef0f2;
+    --surface: #ffffff;
+    --panel: #f7f7f8;
+    --accent: #396ab1;
+    --accent-weak: #e8eef8;
+    --radius: 8px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--surface); color: var(--ink); font: 15px/1.5 var(--font); }
+  a { color: var(--accent); }
+  button, input, select { font: inherit; color: inherit; }
+
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 20px 20px 40px; }
+
+  /* ---------- Masthead ---------- */
+  .masthead { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 28px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+  .masthead img { height: 34px; width: auto; display: block; }
+  .masthead h1 { margin: 0; font-size: 22px; line-height: 1.2; font-weight: 650; color: var(--fon-red); letter-spacing: -0.01em; }
+  .intro { margin: 14px 0 20px; max-width: 900px; color: var(--ink-2); font-size: 14.5px; }
+  .intro p { margin: 0 0 8px; }
+  .intro > summary { display: none; }
+  .narrow .intro { margin: 10px 0 12px; }
+  .narrow .intro > summary { display: list-item; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent); padding: 2px 0; }
+  .narrow .intro[open] > summary { margin-bottom: 6px; }
+
+  /* ---------- Layout ---------- */
+  /* Wide (two columns, settings on the left) or narrow (results first, settings docked below the
+     chart). The script sets html.narrow and html.phone from the tool's own width, so this follows
+     the iframe or page column rather than the screen. */
+  .layout { display: grid; grid-template-columns: clamp(300px, 27vw, 350px) minmax(0, 1fr); gap: 28px; align-items: start; }
+  main { min-width: 0; }
+  body { position: relative; }
+
+  .sidebar { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; position: static; top: auto; max-height: none; overflow: visible; overscroll-behavior: contain; }
+  html.emb .sidebar { position: static; top: auto; max-height: none;  overflow: visible}
+  .narrow .layout { display: flex; flex-direction: column; gap: 16px; }
+  .narrow main { order: 1; width: 100%; }
+  .narrow .sidebar { order: 2; width: 100%; position: static; max-height: none; overflow: visible; padding: 12px 14px 14px; }
+  .narrow.notes-on .sidebar, .narrow.notes-on .scope { display: none; }
+  .dock-head { display: none; }
+  .narrow .dock-head { display: block; margin: 12px 0 10px; }
+  .dock-title { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); margin: 0 0 8px; font-weight: 650; }
+  .dock-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .dock-tabs::-webkit-scrollbar { display: none; }
+  .dock-tabs button { flex: 1 0 auto; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px 10px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+  .dock-tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .dock-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .narrow .sidebar [data-pane] { display: none; }
+  .narrow .sidebar [data-pane].on { display: block; }
+  .narrow .sidebar .pane-sep, .narrow .sidebar .pane-title, .narrow details.dl > summary { display: none; }
+  .narrow .sidebar [data-pane] > div:first-child > h2:first-child, .narrow .sidebar [data-pane] > h2:first-child { margin-top: 2px; }
+
+  /* Narrow screens: the government buttons sit above the headline numbers */
+  .scope:empty { display: none; }
+  .scope { margin-bottom: 12px; }
+  .scope #gov-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .scope h2 { display: flex; align-items: center; margin: 0 4px 0 0; font-size: 13.5px; font-weight: 600; }
+  .scope .ptabs, .scope .ptabs.three { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; }
+  .scope .ptabs .ptab { min-width: 40px; padding: 5px 8px; }
+  .scope .ptabs.three .ptab { width: auto; padding: 5px 10px; font-size: 13px; }
+  .phone .scope h2 { width: 100%; }
+  .phone .scope .ptabs.three { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+  .phone .scope .ptabs:not(.three) { display: grid; grid-template-columns: repeat(7, 1fr); width: 100%; }
+  .phone .scope .ptabs .ptab { width: auto; }
+
+  /* Slim bar with the headline numbers, pinned once they scroll out of view */
+  .pin { position: absolute; left: 0; right: 0; top: 0; z-index: 15; background: rgba(255,255,255,.97); border-bottom: 1px solid var(--line); box-shadow: 0 2px 10px rgba(0,0,0,.07); display: none; }
+  html:not(.emb) .pin { position: fixed; }
+  .pin.show { display: block; }
+  .pin-in { max-width: 1320px; margin: 0 auto; padding: 7px 20px; display: flex; gap: 4px 18px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .pin-k { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; max-width: 100%; }
+  .pin-l { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
+  .pin-k b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pin-go { margin-left: auto; padding: 4px 10px; font-size: 12.5px; }
+  .phone .wrap { padding: 16px 16px 32px; }
+  /* Embedded in a Finances of the Nation page: the page supplies the logo, title and side margins */
+  .embedded .masthead { display: none; }
+  .embedded .wrap, .embedded.phone .wrap { padding: 4px 0 24px; }
+  .embedded .intro { margin-top: 0; }
+  .embedded .pin-in { padding-left: 0; padding-right: 0; }
+  .phone .dock-tabs button { padding: 6px 8px; font-size: 13px; }
+  .phone .pin-in { padding: 6px 12px; gap: 2px 12px; font-size: 12.5px; }
+  .phone .pin-l { max-width: 170px; }
+  .narrow .pin-k:nth-child(3) { display: none; }
+  .narrow .pin-l { max-width: 230px; }
+  /* Narrow screens: the fiscal year sits above the headline numbers */
+  /* Narrow screens: the notes go below the docked settings, so the settings sit right under the chart */
+  .narrow .layout > .notes { order: 3; margin-top: 0; }
+  .scope #fy-box { display: flex; align-items: center; gap: 8px; margin: 0; }
+  .scope #fy-box label { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+  .scope #fy-box select { width: auto; margin: 0; }
+  .sidebar h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); margin: 18px 0 10px; font-weight: 650; }
+  .sidebar h2:first-child { margin-top: 0; }
+  .sidebar hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+  .sub { font-size: 12px; font-weight: 650; color: var(--muted); margin: 14px 0 6px; }
+
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 13.5px; }
+  .btn:hover { border-color: #c9ccd2; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #2f5b9c; }
+  .btn svg { width: 14px; height: 14px; }
+  .btn:focus-visible, .tab:focus-visible, .ptab:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .field { margin: 12px 0; }
+  .field > label, .ctl-head label { font-size: 13.5px; font-weight: 600; }
+  select { width: 100%; margin-top: 4px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+
+  /* ---------- Province tabs ---------- */
+  .ptabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-bottom: 10px; }
+  .ptab { position: relative; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .ptab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .ptab.mod::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: #e08a00; }
+  .ppanel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px 4px; }
+  .ppanel h3 { margin: 0 0 4px; font-size: 14px; }
+
+  /* ---------- Slider controls ---------- */
+  .ctl { margin: 10px 0 12px; }
+  .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .ctl-head label { font-size: 13px; }
+  .num { width: 96px; text-align: right; border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; font-size: 13px; font-variant-numeric: tabular-nums; background: var(--surface); }
+  .val { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ctl-foot { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+  .linkbtn { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font-size: 11.5px; }
+  .linkbtn[hidden] { display: none; }
+
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: transparent; margin: 2px 0; cursor: pointer; --pct: 50%; }
+  input[type=range]::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--pct), #d8dbe0 var(--pct)); }
+  input[type=range]::-moz-range-track { height: 5px; border-radius: 3px; background: #d8dbe0; }
+  input[type=range]::-moz-range-progress { height: 5px; border-radius: 3px; background: var(--accent); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 17px; height: 17px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); margin-top: -6px; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); }
+
+  /* ---------- Switches ---------- */
+  .switch { display: grid; grid-template-columns: 36px 1fr; gap: 2px 10px; align-items: start; margin: 8px 0; cursor: pointer; }
+  .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .switch .track { grid-row: 1 / span 2; margin-top: 2px; width: 36px; height: 20px; border-radius: 10px; background: #c9ccd2; position: relative; transition: background .15s; }
+  .switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
+  .switch input:checked + .track { background: var(--accent); }
+  .switch input:checked + .track::after { transform: translateX(16px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .switch .lbl { font-size: 13.5px; font-weight: 600; }
+  .switch .hint { font-size: 12px; color: var(--muted); line-height: 1.35; }
+
+  /* ---------- Main ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .narrow .kpis { gap: 8px; margin-bottom: 12px; }
+  .narrow .kpi { padding: 9px 11px; }
+  .narrow .kpi .v { font-size: 19px; }
+  .narrow .kpi .d { font-size: 12px; line-height: 1.4; }
+  /* phones: one compact row per number; the details are in the chart notes and table */
+  .phone .kpis { grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .phone .kpi { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; border-radius: 0; padding: 7px 12px; }
+  .phone .kpi + .kpi { border-top: 1px solid var(--line-2); }
+  .phone .kpi .k { flex: 1; min-width: 0; line-height: 1.3; }
+  .phone .kpi .v { font-size: 16px; text-align: right; white-space: nowrap; }
+  .phone .kpi .d { display: none; }
+  .kpi { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+  .kpi .k { font-size: 12.5px; color: var(--muted); }
+  .kpi .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  .kpi .d { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .scenario-flag { display: inline-block; font-size: 11.5px; font-weight: 600; color: #8a5300; background: #fff4e0; border-radius: 4px; padding: 1px 6px; margin-left: 4px; }
+
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 14px; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  /* fade at the edge when more tabs are off to the side */
+  .tabs.more-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+  .tabs.more-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); }
+  .tabs.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+  .tab { flex: none; white-space: nowrap; border: 0; background: none; padding: 9px 9px; font-size: 13.5px; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .phone .tab { padding: 8px 7px; font-size: 13px; }
+  .tab:hover { color: var(--ink); }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--fon-red); }
+  .panel[hidden] { display: none; }
+  .chart { width: 100%; min-height: 300px; }
+  .chart svg { display: block; width: 100%; height: auto; }
+  .panel-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+
+  /* ---------- Tables ---------- */
+  .tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 10px; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { font-size: 12px; font-weight: 650; color: var(--ink-2); background: var(--panel); border-bottom: 1px solid var(--line); white-space: normal; vertical-align: bottom; min-width: 92px; }
+  thead th:first-child { min-width: 0; }
+  tbody tr + tr td { border-top: 1px solid var(--line-2); }
+  tbody tr.total td { border-top: 1px solid var(--line); font-weight: 650; background: #fbfbfc; }
+  td.neg { color: #9b2226; }
+  td.pos { color: #1f5a2d; }
+  .tbl-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  /* ---------- Policy tab ---------- */
+  .callout { background: #fff8ec; border: 1px solid #f1dfbf; border-radius: var(--radius); padding: 12px 14px; font-size: 13.5px; color: var(--ink-2); }
+  .policy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 32px; margin-top: 12px; }
+  @media (max-width: 620px) { .policy-grid { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ---------- Notes ---------- */
+  .notes { margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+  .notes p { margin: 0 0 10px; }
+
+  /* ---------- Tooltip ---------- */
+  #tip { position: fixed; z-index: 10; pointer-events: none; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.12); padding: 8px 10px; font-size: 12.5px; min-width: 190px; opacity: 0; transition: opacity .08s; }
+  #tip.on { opacity: 1; }
+  #tip .t { font-weight: 650; margin-bottom: 4px; }
+  #tip .r { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
+  #tip .r span:first-child { color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  #tip .sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 8px 14px; border-radius: 6px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.on { opacity: 1; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* tab row: arrow buttons for mouse users when tabs are off to the side (touch screens swipe instead) */
+.tabs-wrap{position:relative}
+.tab-arrow{display:none;position:absolute;top:0;z-index:2;width:30px;padding:0 0 2px;border:0;background:var(--surface);color:var(--ink-2);font-size:22px;line-height:1;cursor:pointer}
+.tab-arrow:hover{color:var(--accent)}
+.tab-arrow.l{left:0;box-shadow:8px 0 8px -6px rgba(0,0,0,.18)}
+.tab-arrow.r{right:0;box-shadow:-8px 0 8px -6px rgba(0,0,0,.18)}
+@media (hover:hover) and (pointer:fine){.tabs-wrap.more-l .tab-arrow.l,.tabs-wrap.more-r .tab-arrow.r{display:block}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <a href="https://financesofthenation.ca/" target="_top"><img id="fon-logo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABFUAAACMCAYAAAC9HZY/AAAWfmNhQlgAABZ+anVtYgAAAB5q
+dW1kYzJwYQARABCAAACqADibcQNjMnBhAAAAFlhqdW1iAAAAR2p1bWRjMm1hABEAEIAAAKoA
+OJtxA3VybjpjMnBhOjE2MjIyZTQ2LTZlN2YtNGQ1ZC1iYzA3LTk5NmE2OTcyZTJkNQAAAAOT
+anVtYgAAAClqdW1kYzJhcwARABCAAACqADibcQNjMnBhLmFzc2VydGlvbnMAAAAAuGp1bWIA
+AABEanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5pbmdyZWRpZW50LnYzAAAAABhjMnNoMR5W
+tSAbNH/jtHD0sdGf+AAAAGxjYm9yo2lkYzpmb3JtYXRpaW1hZ2UvcG5namluc3RhbmNlSUR4
+LHhtcDppaWQ6ZWEwMGI2OWItMDBlMS00YjJlLTk5NTgtODQyYjkyOWQ1MzIzbHJlbGF0aW9u
+c2hpcGhwYXJlbnRPZgAAAeJqdW1iAAAAQWp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuYWN0
+aW9ucy52MgAAAAAYYzJzaJzwBqo3RcplrDwz2bD/QygAAAGZY2JvcqJnYWN0aW9uc4KiZmFj
+dGlvbmtjMnBhLm9wZW5lZGpwYXJhbWV0ZXJzoWtpbmdyZWRpZW50c4GiY3VybHgtc2VsZiNq
+dW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5pbmdyZWRpZW50LnYzZGhhc2hYINmY88duwcyj
+R+EoAcaLsYr1AE7aX+NNsYeSj4CCqW8qpGZhY3Rpb254HWNvbS5hbnRocm9waWMuY2xhdWRl
+LnByb3ZpZGVkanBhcmFtZXRlcnOheB9jb20uYW50aHJvcGljLm9yaWdpbi1jb25maWRlbmNl
+Z3Vua25vd25rZGVzY3JpcHRpb254ZkNsYXVkZSBwcm92aWRlZCB0aGlzIGZpbGUgYXQgdGhl
+IHJlcXVlc3Qgb2YgYSB1c2VyIGFuZCBtYXkgaGF2ZSBjcmVhdGVkIG9yIG1vZGlmaWVkIHRo
+ZSBmaWxlIGNvbnRlbnRzLm1zb2Z0d2FyZUFnZW50oWRuYW1lZkNsYXVkZXJhbGxBY3Rpb25z
+SW5jbHVkZWT1AAAAyGp1bWIAAABAanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5oYXNoLmRh
+dGEAAAAAGGMyc2iewJZ6SPeLLPz9kDhzcEupAAAAgGNib3KlY2FsZ2ZzaGEyNTZjcGFkTQAA
+AAAAAAAAAAAAAABkaGFzaFgg6+YM63jCoCfdo7qatOI0qRD+sdnnyj5WjqRXtCJOEw1kbmFt
+ZW5qdW1iZiBtYW5pZmVzdGpleGNsdXNpb25zgaJlc3RhcnQYIWZsZW5ndGgZFooAAAI+anVt
+YgAAACdqdW1kYzJjbAARABCAAACqADibcQNjMnBhLmNsYWltLnYyAAAAAg9jYm9ypWNhbGdm
+c2hhMjU2aXNpZ25hdHVyZXhNc2VsZiNqdW1iZj0vYzJwYS91cm46YzJwYToxNjIyMmU0Ni02
+ZTdmLTRkNWQtYmMwNy05OTZhNjk3MmUyZDUvYzJwYS5zaWduYXR1cmVqaW5zdGFuY2VJRHgs
+eG1wOmlpZDplM2IzNTk2YS03YzU5LTQwMTgtYWFmNC04ZTVhYzdkZWE1NzNyY3JlYXRlZF9h
+c3NlcnRpb25zg6JjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3Jl
+ZGllbnQudjNkaGFzaFgg2Zjzx27BzKNH4SgBxouxivUATtpf402xh5KPgIKpbyqiY3VybHgq
+c2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5hY3Rpb25zLnYyZGhhc2hYIIK36dFE
+8HMPSQXEazd0OYAzktiJFshRPCJqTEfW5sMLomN1cmx4KXNlbGYjanVtYmY9YzJwYS5hc3Nl
+cnRpb25zL2MycGEuaGFzaC5kYXRhZGhhc2hYILp3oKF0pXgVGF5BhAFBP9Pcmgp0aIhBvmVR
+OvXUzjOCdGNsYWltX2dlbmVyYXRvcl9pbmZvo2RuYW1lb0FudGhyb3BpYyBGaWxlc2d2ZXJz
+aW9uZTEuMC4wa3NwZWNWZXJzaW9uZTIuNC4wAAAQOGp1bWIAAAAoanVtZGMyY3MAEQAQgAAA
+qgA4m3EDYzJwYS5zaWduYXR1cmUAAAAQCGNib3LShFkCEqIBJhghWQIKMIICBjCCAY2gAwIB
+AgIUQOWgCu7COdC+uIP6BkIFPWdVEwAwCgYIKoZIzj0EAwMwSTEXMBUGA1UEChMOQW50aHJv
+cGljLCBQQkMxLjAsBgNVBAMTJUFudGhyb3BpYyBDb250ZW50IENyZWRlbnRpYWxzIFJvb3Qg
+Q0EwHhcNMjYwODA3MTg0MzU2WhcNMjgwODA2MTk0MzU2WjBEMRcwFQYDVQQKEw5BbnRocm9w
+aWMsIFBCQzEpMCcGA1UEAxMgQW50aHJvcGljIENsYXVkZSBDb250ZW50IFNpZ25pbmcwWTAT
+BgcqhkjOPQIBBggqhkjOPQMBBwNCAASYegpry1AYBRTVNL1CpTlbROnY3dey+UrsF9C3phYr
+ATN3ZHf93Mo8RQN0KOUuOn19P4oWNFWe5n2/She9N7eTo1gwVjAOBgNVHQ8BAf8EBAMCB4Aw
+FQYDVR0lBA4wDAYKKwYBBAGD6F4CATAMBgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFM5R4gSB
+TmRbI/jjxM+aPpzB11zCMAoGCCqGSM49BAMDA2cAMGQCMDFzHRSeAXrSy1WOzkbhPZ6Km2wG
+TmZ/2gK18k8BQGXyqz88Rdrz6CTX9flAnYNVxgIwcF9c3fVhqmJKpi+UhasNUMko69cyX6ST
+Pfta3Q8EjyzDjzoyrol46FP6VFHhvUcJoWNwYWRZDZ4AAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAD2WEAIOGpUx9kFx6Ty1t1KF7UPt282XiYNNBJykKHxFGzhY6JJmWKl9fzxt2pD
+/GBPXS2llPCRuldwcwDGICILTZNLG84dygAAAAFzUkdCAK7OHOkAAACEZVhJZk1NACoAAAAI
+AAUBEgADAAAAAQABAAABGgAFAAAAAQAAAEoBGwAFAAAAAQAAAFIBKAADAAAAAQACAACHaQAE
+AAAAAQAAAFoAAAAAAAABLAAAAAEAAAEsAAAAAQADoAEAAwAAAAEAAQAAoAIABAAAAAEAAARV
+oAMABAAAAAEAAACMAAAAABc6+LUAAAAJcEhZcwAALiMAAC4jAXilP3YAAAFZaVRYdFhNTDpj
+b20uYWRvYmUueG1wAAAAAAA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4
+OnhtcHRrPSJYTVAgQ29yZSA1LjQuMCI+CiAgIDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDov
+L3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+CiAgICAgIDxyZGY6RGVz
+Y3JpcHRpb24gcmRmOmFib3V0PSIiCiAgICAgICAgICAgIHhtbG5zOnRpZmY9Imh0dHA6Ly9u
+cy5hZG9iZS5jb20vdGlmZi8xLjAvIj4KICAgICAgICAgPHRpZmY6T3JpZW50YXRpb24+MTwv
+dGlmZjpPcmllbnRhdGlvbj4KICAgICAgPC9yZGY6RGVzY3JpcHRpb24+CiAgIDwvcmRmOlJE
+Rj4KPC94OnhtcG1ldGE+CkzCJ1kAAEAASURBVHgB7L0NeBzZWSZ6zqmWrBDbLUGSu8nDWCW1
+7E2W5aqHwC5kL7icTMKQJbgnZJLxTEClkIQhwLrNb2CXdTuwdwNccPu5LAwkoBY3M54wAffA
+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" alt="Finances of the Nation"></a>
+    <h1>Equalization Payments Simulator</h1>
+  </header>
+
+  <details class="intro" id="intro" open>
+    <summary>About this simulator and how to use it</summary>
+    <p>This simulator calculates equalization payments to each province under alternative scenarios. Initial values are the data used to determine actual payments for the selected fiscal year: a weighted three-year average of provincial fiscal capacity, lagged two years. All values correspond to that average, not to individual years.</p>
+    <p><b>To use it,</b> change a province's non-resource fiscal capacity or resource revenues, adjust the program's rules, or try one of the selected policy changes. Payments update instantly. For background on the program, see Tombe, <a href="https://financesofthenation.ca/2018/03/01/fotn-papers-morgan-survey-provincial-territorial-accounts-1718-copy/" target="_top">&ldquo;Final and Unalterable &ndash; But Up for Negotiation&rdquo;</a> (2018) 66:4 <em>Canadian Tax Journal</em> 871&ndash;917.</p>
+  </details>
+
+  <div class="layout">
+    <!-- ===================== Sidebar ===================== -->
+    <aside class="sidebar" aria-label="Simulator inputs">
+      <div class="btn-row">
+        <button class="btn primary" id="reset" type="button">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4"/><path d="M2.5 2.5v3h3"/></svg>
+          Reset simulator</button>
+        <button class="btn" id="share" type="button">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6.5 9.5l3-3"/><path d="M7 4.5l1.3-1.3a2.8 2.8 0 0 1 4 4L11 8.5"/><path d="M9 11.5l-1.3 1.3a2.8 2.8 0 0 1-4-4L5 7.5"/></svg>
+          Copy link to scenario</button>
+      </div>
+      <div class="dock-head" id="dock-head"></div>
+
+      <div class="field" id="fy-box">
+        <label for="fc_fy">Fiscal year</label>
+        <select id="fc_fy"></select>
+      </div>
+
+      <div data-pane="prov">
+      <h2 class="pane-title" id="prov-h2">Province-specific inputs</h2>
+      <div class="ptabs" role="tablist" aria-label="Province" id="ptabs"></div>
+      <div id="ppanels"></div>
+      </div>
+
+      <div data-pane="rules">
+      <hr class="pane-sep">
+      <h2 class="pane-title">Program details</h2>
+      <div class="ctl" data-slider="res_rev"></div>
+
+      <div class="sub">Program rules</div>
+      <label class="switch"><input type="checkbox" id="impose_cap"><span class="track"></span><span class="lbl">Fixed growth rule</span><span class="hint">Total payments grow with the economy; entitlements are scaled to fit that total.</span></label>
+      <label class="switch"><input type="checkbox" id="fcc"><span class="track"></span><span class="lbl">Fiscal capacity cap</span><span class="hint">Limits payments so receiving provinces don't end up with more fiscal capacity than the cap level.</span></label>
+      <label class="switch"><input type="checkbox" id="bestof"><span class="track"></span><span class="lbl">&ldquo;Best-of&rdquo; provision</span><span class="hint">Each province gets the larger of its entitlement with 50% or 0% resource revenue inclusion.</span></label>
+      </div>
+
+      <div data-pane="meas">
+      <div class="sub">Measurement choices</div>
+      <label class="switch"><input type="checkbox" id="ma3yr"><span class="track"></span><span class="lbl">Three-year moving average</span><span class="hint">Off: use only the latest year of data.</span></label>
+      <label class="switch"><input type="checkbox" id="prices"><span class="track"></span><span class="lbl">Include average price differences</span><span class="hint">Compare &ldquo;real&rdquo; fiscal capacity across provinces.</span></label>
+      <label class="switch"><input type="checkbox" id="demo"><span class="track"></span><span class="lbl">Demographic adjustment</span><span class="hint">Use &ldquo;effective population&rdquo; weighted by age-specific health spending.</span></label>
+      <label class="switch"><input type="checkbox" id="macro"><span class="track"></span><span class="lbl">Use GDP (not fiscal capacity)</span><span class="hint">Apportion total revenues by nominal GDP.</span></label>
+
+      <div class="ctl" data-slider="eq_level"></div>
+      </div>
+    </aside>
+
+    <!-- ===================== Main ===================== -->
+    <main>
+      <div class="scope" id="scope"></div>
+      <div class="kpis" id="kpis" aria-live="polite">
+        <div class="kpi"><div class="k">Total equalization</div><div class="v" id="kpi-total">&ndash;</div><div class="d" id="kpi-total-d">&nbsp;</div></div>
+        <div class="kpi"><div class="k">Fixed-growth-rule amount</div><div class="v" id="kpi-fgr">&ndash;</div><div class="d" id="kpi-fgr-d">&nbsp;</div></div>
+        <div class="kpi"><div class="k">Receiving provinces</div><div class="v" id="kpi-rec">&ndash;</div><div class="d" id="kpi-rec-d">&nbsp;</div></div>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="Views">
+        <button class="tab" role="tab" data-tab="summary" aria-selected="true">Summary figure</button>
+        <button class="tab" role="tab" data-tab="pc">Payments per person</button>
+        <button class="tab" role="tab" data-tab="mil">Payments ($M)</button>
+        <button class="tab" role="tab" data-tab="t1">Table (per person)</button>
+        <button class="tab" role="tab" data-tab="t2">Table ($M)</button>
+        <button class="tab" role="tab" data-tab="policy">Policy changes</button>
+      </div>
+
+      <section class="panel" data-panel="summary"><div class="chart" id="chart-summary"></div>
+        <div class="panel-actions"><button class="btn" type="button" data-png="chart-summary">Download PNG</button></div></section>
+      <section class="panel" data-panel="pc" hidden><div class="chart" id="chart-pc"></div>
+        <div class="panel-actions"><button class="btn" type="button" data-png="chart-pc">Download PNG</button></div></section>
+      <section class="panel" data-panel="mil" hidden><div class="chart" id="chart-mil"></div>
+        <div class="panel-actions"><button class="btn" type="button" data-png="chart-mil">Download PNG</button></div></section>
+      <section class="panel" data-panel="t1" hidden><div class="tbl-wrap"><table id="table-pc"></table></div>
+        <div class="tbl-note" id="t1-note"></div>
+        <div class="panel-actions"><button class="btn" type="button" data-csv="pc">Download CSV</button></div></section>
+      <section class="panel" data-panel="t2" hidden><div class="tbl-wrap"><table id="table-mil"></table></div>
+        <div class="tbl-note" id="t2-note"></div>
+        <div class="panel-actions"><button class="btn" type="button" data-csv="mil">Download CSV</button></div></section>
+      <section class="panel" data-panel="policy" hidden>
+        <div class="callout"><b>Important note:</b> These selected policy changes are for illustrative purposes only. They reflect mechanical effects only and do not account for potential behavioural changes by individuals, businesses, or the broader economy. Changing any policy below resets the provincial fiscal capacities to baseline values for the fiscal year. The distribution of tax bases corresponds to the most recent available for the fiscal year (a two-year lag). For Alberta's sales tax rate, this refers to the provincial portion of an HST. Use these options with caution and more than a few grains of salt, but have fun!</div>
+        <div class="policy-grid">
+          <div>
+            <div class="ctl" data-slider="rst_ab"></div>
+            <div class="ctl" data-slider="hst_transfer"></div>
+            <div class="ctl" data-slider="cit_prov"></div>
+          </div>
+          <div>
+            <div class="ctl" data-slider="bc_hydro"></div>
+            <div class="ctl" data-slider="mb_hydro"></div>
+            <div class="ctl" data-slider="qc_hydro"></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="notes" id="notes-block">
+        <p><b>How to cite:</b> Trevor Tombe, <em>Finances of the Nation Equalization Payments Simulator</em>, last modified <span id="built"></span>, http://www.financesofthenation.ca/equalization.</p>
+        <p><b>Questions or comments?</b> Please email Trevor Tombe (University of Calgary) at <a href="mailto:ttombe@ucalgary.ca">ttombe@ucalgary.ca</a>.</p>
+        <p><b>Thanks:</b> This simulator would not be possible without many generous public servants and officials within Finance Canada providing the underlying equalization and fiscal capacity worksheets. Thank you.</p>
+        <p><b>Notes:</b> The &ldquo;best-of&rdquo; provision refers to subsection 3.2(1)(b) of the <a href="https://laws-lois.justice.gc.ca/eng/acts/f-8/page-1.html#h-240744" target="_top">Federal-Provincial Fiscal Arrangements Act</a>. Disable this to ignore that subsection. Turning off the three-year moving average means the calculations are based on the latest fiscal year for which data were available; for example, for 2026/27 payments the latest fiscal year with data is 2024/25. Adjusting for price level differences uses the <a href="https://www150.statcan.gc.ca/t1/tbl1/en/cv.action?pid=1810000301" target="_top">average cost of goods and services</a> in each province to compare &ldquo;real&rdquo; fiscal capacity rather than &ldquo;nominal&rdquo;. The demographic adjustment changes population levels to a measure of &ldquo;effective population&rdquo;, based on a 60/40 average of actual populations and <a href="https://www.cihi.ca/en/national-health-expenditure-trends" target="_top">age-specific national health spending per capita</a> weighted populations. The GDP approach apportions total revenues according to <a href="https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3610022101" target="_top">nominal GDP</a>.</p>
+        <p>&ldquo;Actual program&rdquo; comparisons use the selected fiscal year with all inputs and program rules at their actual values. The calculations do not include Nova Scotia Offshore Accord offset payments. These do not affect actual payments made during the fiscal years reported here, but may matter modestly in certain counterfactual scenarios. There are also minor differences between these calculations and official values, since this simulator uses banker's rounding (rather than commercial rounding) in various stages.</p>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="pin" id="pin"><div class="pin-in" id="pin-in"></div></div>
+<div id="tip" role="tooltip"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* Generated by build.R on 2026-12-11 -- do not edit by hand; edit data/*.csv instead. */
+window.EQ_DATA = {"fc":[{"province":"NL","FiscalYear":"2027/28","MovingAverage":1,"FC_nonres":4981565,"FC_res":1911433,"pop":545881,"ConsBase":1.276075,"CITBase":0.683789,"PriceIndex":0.96,"NGDP":50407.510302},{"province":"PE","FiscalYear":"2027/28","MovingAverage":1,"FC_nonres":1503589,"FC_res":85,"pop":178832,"ConsBase":0.376998,"CITBase":0.32707,"PriceIndex":0.95,"NGDP":12728.663208},{"province":"NS","FiscalYear":"2027/28","MovingAverage":1,"FC_nonres":9745314,"FC_res":10524,"pop":1080806,"ConsBase":2.380509,"CITBase":1.198119,"PriceIndex":0.98,"NGDP":76949.312168},{"province":"NB","FiscalYear":"2027/28","MovingAverage":1,"FC_nonres":7094414,"FC_res":63255,"pop":859118,"ConsBase":1.879105,"CITBase":1.133657,"PriceIndex":0.92,"NGDP":57448.404108},{"province":"QC","FiscalYear":"2027/28","MovingAverage":1,"FC_nonres":93803707,"FC_res":4120447,"pop":8975602,"ConsBase":20.255693,"CITBase":18.021221,"PriceIndex":0.93,"NGDP":699906.18984},{"province":"ON","FiscalYear":"2027/28","MovingAverage":1,"FC_nonres":198893645,"FC_res":336107,"pop":16035637,"ConsBase":38.492006,"CITBase":44.201875,"PriceIndex":1.07,"NGDP":1357374.209754},{"province":"MB","FiscalYear":"2027/28","MovingAverage":1,"FC_nonres":13225217,"FC_res":133037,"pop":1489293,"ConsBase":3.265959,"CITBase":2.200333,"PriceIndex":0.93,"NGDP":109947.03195},{"province":"SK","FiscalYear":"2027/28","MovingAverage":1,"FC_nonres":13284078,"FC_res":2654670,"pop":1246762,"ConsBase":3.007014,"CITBase":3.050457,"PriceIndex":1.01,"NGDP":129125.087936},{"province":"AB","FiscalYear":"2027/28","MovingAverage":1,"FC_nonres":68094081,"FC_res":19857610,"pop":4909772,"ConsBase":14.359263,"CITBase":16.934144,"PriceIndex":1.01,"NGDP":552066.67656},{"province":"BC","FiscalYear":"2027/28","MovingAverage":1,"FC_nonres":77880480,"FC_res":2425778,"pop":5644128,"ConsBase":14.707377,"CITBase":12.249335,"PriceIndex":1.04,"NGDP":490662.139744},{"province":"NL","FiscalYear":"2026/27","MovingAverage":1,"FC_nonres":4778231,"FC_res":1603303,"pop":540946,"ConsBase":1.236401,"CITBase":0.776243,"PriceIndex":0.96,"NGDP":49130.127},{"province":"PE","FiscalYear":"2026/27","MovingAverage":1,"FC_nonres":1387790,"FC_res":162,"pop":175088,"ConsBase":0.365353,"CITBase":0.208576,"PriceIndex":0.95,"NGDP":12145.671},{"province":"NS","FiscalYear":"2026/27","MovingAverage":1,"FC_nonres":9239070,"FC_res":15889,"pop":1060644,"ConsBase":2.352013,"CITBase":1.356314,"PriceIndex":0.98,"NGDP":73565.308},{"province":"NB","FiscalYear":"2026/27","MovingAverage":1,"FC_nonres":6710245,"FC_res":90117,"pop":839140,"ConsBase":1.85716,"CITBase":0.937305,"PriceIndex":0.92,"NGDP":55027.207},{"province":"QC","FiscalYear":"2026/27","MovingAverage":1,"FC_nonres":89543961,"FC_res":4178302,"pop":8870652,"ConsBase":20.328663,"CITBase":17.751364,"PriceIndex":0.93,"NGDP":672340.24},{"province":"ON","FiscalYear":"2026/27","MovingAverage":1,"FC_nonres":190584147,"FC_res":344348,"pop":15769478,"ConsBase":39.142205,"CITBase":43.330559,"PriceIndex":1.07,"NGDP":1306423.686},{"province":"MB","FiscalYear":"2026/27","MovingAverage":1,"FC_nonres":12525164,"FC_res":127247,"pop":1462747,"ConsBase":3.221348,"CITBase":2.020759,"PriceIndex":0.93,"NGDP":105820.05},{"province":"SK","FiscalYear":"2026/27","MovingAverage":1,"FC_nonres":12872978,"FC_res":3093173,"pop":1221197,"ConsBase":2.878548,"CITBase":3.077873,"PriceIndex":1.01,"NGDP":125730.368},{"province":"AB","FiscalYear":"2026/27","MovingAverage":1,"FC_nonres":64227288,"FC_res":22716399,"pop":4754842,"ConsBase":14.068945,"CITBase":17.968078,"PriceIndex":1.01,"NGDP":534948.33},{"province":"BC","FiscalYear":"2026/27","MovingAverage":1,"FC_nonres":74528351,"FC_res":3312583,"pop":5554092,"ConsBase":14.549362,"CITBase":12.57293,"PriceIndex":1.04,"NGDP":473612.104},{"province":"NL","FiscalYear":"2025/26","MovingAverage":1,"FC_nonres":4634564,"FC_res":1578189,"pop":534045,"ConsBase":1.234036,"CITBase":0.581525,"PriceIndex":0.96,"NGDP":43987.00642},{"province":"PE","FiscalYear":"2025/26","MovingAverage":1,"FC_nonres":1320917,"FC_res":204,"pop":169193,"ConsBase":0.372216,"CITBase":0.238064,"PriceIndex":0.95,"NGDP":11921.82511},{"province":"NS","FiscalYear":"2025/26","MovingAverage":1,"FC_nonres":8663894,"FC_res":42191,"pop":1034536,"ConsBase":2.331007,"CITBase":1.169288,"PriceIndex":0.98,"NGDP":69396.0785},{"province":"NB","FiscalYear":"2025/26","MovingAverage":1,"FC_nonres":6416069,"FC_res":90498,"pop":816112,"ConsBase":1.877313,"CITBase":1.017003,"PriceIndex":0.92,"NGDP":51101.71752},{"province":"QC","FiscalYear":"2025/26","MovingAverage":1,"FC_nonres":85318675,"FC_res":4590243,"pop":8735311,"ConsBase":20.234264,"CITBase":17.493146,"PriceIndex":0.93,"NGDP":649965.4514},{"province":"ON","FiscalYear":"2025/26","MovingAverage":1,"FC_nonres":180410946,"FC_res":372413,"pop":15307589,"ConsBase":39.343538,"CITBase":40.831404,"PriceIndex":1.07,"NGDP":1259925.419},{"province":"MB","FiscalYear":"2025/26","MovingAverage":1,"FC_nonres":12030912,"FC_res":114233,"pop":1428495,"ConsBase":3.296677,"CITBase":1.929614,"PriceIndex":0.93,"NGDP":101500.7897},{"province":"SK","FiscalYear":"2025/26","MovingAverage":1,"FC_nonres":12457874,"FC_res":3162501,"pop":1191195,"ConsBase":2.937301,"CITBase":3.12321,"PriceIndex":1.01,"NGDP":117335.9432},{"province":"AB","FiscalYear":"2025/26","MovingAverage":1,"FC_nonres":60142590,"FC_res":20646086,"pop":4577827,"ConsBase":13.566182,"CITBase":21.473141,"PriceIndex":1.01,"NGDP":489659.463},{"province":"BC","FiscalYear":"2025/26","MovingAverage":1,"FC_nonres":70330099,"FC_res":4041987,"pop":5411814,"ConsBase":14.807466,"CITBase":12.143604,"PriceIndex":1.04,"NGDP":442894.5665},{"province":"NL","FiscalYear":"2024/25","MovingAverage":1,"FC_nonres":4552251,"FC_res":1298856,"pop":529277,"ConsBase":1.285594,"CITBase":0.824542,"PriceIndex":0.96,"NGDP":42219},{"province":"PE","FiscalYear":"2024/25","MovingAverage":1,"FC_nonres":1242886,"FC_res":219,"pop":163926,"ConsBase":0.373693,"CITBase":0.20249,"PriceIndex":0.95,"NGDP":10889},{"province":"NS","FiscalYear":"2024/25","MovingAverage":1,"FC_nonres":8102459,"FC_res":54408,"pop":1009992,"ConsBase":2.320846,"CITBase":1.290277,"PriceIndex":0.98,"NGDP":65338},{"province":"NB","FiscalYear":"2024/25","MovingAverage":1,"FC_nonres":6079176,"FC_res":91884,"pop":798343,"ConsBase":1.857689,"CITBase":1.222222,"PriceIndex":0.92,"NGDP":48302},{"province":"QC","FiscalYear":"2024/25","MovingAverage":1,"FC_nonres":80677884,"FC_res":4817213,"pop":8616871,"ConsBase":20.266806,"CITBase":19.646683,"PriceIndex":0.93,"NGDP":616771},{"province":"ON","FiscalYear":"2024/25","MovingAverage":1,"FC_nonres":170748344,"FC_res":380200,"pop":14973578,"ConsBase":38.503609,"CITBase":43.118011,"PriceIndex":1.07,"NGDP":1197020},{"province":"MB","FiscalYear":"2024/25","MovingAverage":1,"FC_nonres":11397450,"FC_res":137369,"pop":1399719,"ConsBase":3.204288,"CITBase":2.099837,"PriceIndex":0.93,"NGDP":96125},{"province":"SK","FiscalYear":"2024/25","MovingAverage":1,"FC_nonres":11701481,"FC_res":3377620,"pop":1172985,"ConsBase":3.093886,"CITBase":3.184866,"PriceIndex":1.01,"NGDP":112839},{"province":"AB","FiscalYear":"2024/25","MovingAverage":1,"FC_nonres":55122255,"FC_res":18117820,"pop":4465202,"ConsBase":14.209649,"CITBase":14.719228,"PriceIndex":1.01,"NGDP":473937},{"province":"BC","FiscalYear":"2024/25","MovingAverage":1,"FC_nonres":66507165,"FC_res":4628463,"pop":5278834,"ConsBase":14.88394,"CITBase":13.691844,"PriceIndex":1.04,"NGDP":429089},{"province":"NL","FiscalYear":"2023/24","MovingAverage":1,"FC_nonres":4759099,"FC_res":1277246,"pop":521522,"ConsBase":1.338967,"CITBase":1.226538,"PriceIndex":0.96,"NGDP":40363},{"province":"PE","FiscalYear":"2023/24","MovingAverage":1,"FC_nonres":1160653,"FC_res":226,"pop":161669,"ConsBase":0.379703,"CITBase":0.195322,"PriceIndex":0.95,"NGDP":10134},{"province":"NS","FiscalYear":"2023/24","MovingAverage":1,"FC_nonres":7620078,"FC_res":73264,"pop":981992,"ConsBase":2.32553,"CITBase":1.250804,"PriceIndex":0.98,"NGDP":60487},{"province":"NB","FiscalYear":"2023/24","MovingAverage":1,"FC_nonres":5683517,"FC_res":76519,"pop":784225,"ConsBase":1.870489,"CITBase":1.072248,"PriceIndex":0.92,"NGDP":46463},{"province":"QC","FiscalYear":"2023/24","MovingAverage":1,"FC_nonres":75067921,"FC_res":4256000,"pop":8565384,"ConsBase":20.602798,"CITBase":19.525147,"PriceIndex":0.93,"NGDP":582495},{"province":"ON","FiscalYear":"2023/24","MovingAverage":1,"FC_nonres":159511645,"FC_res":422053,"pop":14711683,"ConsBase":38.247708,"CITBase":45.079402,"PriceIndex":1.07,"NGDP":1138592},{"province":"MB","FiscalYear":"2023/24","MovingAverage":1,"FC_nonres":11141701,"FC_res":150915,"pop":1382619,"ConsBase":3.237075,"CITBase":1.992323,"PriceIndex":0.93,"NGDP":93045},{"province":"SK","FiscalYear":"2023/24","MovingAverage":1,"FC_nonres":10892690,"FC_res":2247359,"pop":1178236,"ConsBase":3.109768,"CITBase":2.540078,"PriceIndex":1.01,"NGDP":112895},{"province":"AB","FiscalYear":"2023/24","MovingAverage":1,"FC_nonres":50744091,"FC_res":11058190,"pop":4413154,"ConsBase":13.456714,"CITBase":13.320305,"PriceIndex":1.01,"NGDP":451008},{"province":"BC","FiscalYear":"2023/24","MovingAverage":1,"FC_nonres":59235012,"FC_res":3194519,"pop":5157595,"ConsBase":15.431249,"CITBase":13.797833,"PriceIndex":1.04,"NGDP":414465},{"province":"NL","FiscalYear":"2022/23","MovingAverage":1,"FC_nonres":4417629,"FC_res":974451,"pop":523449,"ConsBase":1.338967,"CITBase":1.226538,"PriceIndex":0.96,"NGDP":42036},{"province":"PE","FiscalYear":"2022/23","MovingAverage":1,"FC_nonres":1058596,"FC_res":225,"pop":158023,"ConsBase":0.379703,"CITBase":0.195322,"PriceIndex":0.95,"NGDP":9499},{"province":"NS","FiscalYear":"2022/23","MovingAverage":1,"FC_nonres":7090069,"FC_res":109848,"pop":971973,"ConsBase":2.32553,"CITBase":1.250804,"PriceIndex":0.98,"NGDP":56228},{"province":"NB","FiscalYear":"2022/23","MovingAverage":1,"FC_nonres":5287205,"FC_res":74640,"pop":777764,"ConsBase":1.870489,"CITBase":1.072248,"PriceIndex":0.92,"NGDP":44913},{"province":"QC","FiscalYear":"2022/23","MovingAverage":1,"FC_nonres":68840155,"FC_res":3339095,"pop":8509119,"ConsBase":20.602798,"CITBase":19.525147,"PriceIndex":0.93,"NGDP":556139},{"province":"ON","FiscalYear":"2022/23","MovingAverage":1,"FC_nonres":147230057,"FC_res":307144,"pop":14573695,"ConsBase":38.247708,"CITBase":45.079402,"PriceIndex":1.07,"NGDP":1065260},{"province":"MB","FiscalYear":"2022/23","MovingAverage":1,"FC_nonres":10528567,"FC_res":155195,"pop":1370336,"ConsBase":3.237075,"CITBase":1.992323,"PriceIndex":0.93,"NGDP":88262},{"province":"SK","FiscalYear":"2022/23","MovingAverage":1,"FC_nonres":10372899,"FC_res":1504870,"pop":1172871,"ConsBase":3.109768,"CITBase":2.540078,"PriceIndex":1.01,"NGDP":117286},{"province":"AB","FiscalYear":"2022/23","MovingAverage":1,"FC_nonres":47882943,"FC_res":4960762,"pop":4371946,"ConsBase":13.456714,"CITBase":13.320305,"PriceIndex":1.01,"NGDP":469995},{"province":"BC","FiscalYear":"2022/23","MovingAverage":1,"FC_nonres":54623268,"FC_res":2387617,"pop":5100435,"ConsBase":15.431249,"CITBase":13.797833,"PriceIndex":1.04,"NGDP":400154},{"province":"NL","FiscalYear":"2021/22","MovingAverage":1,"FC_nonres":4463132,"FC_res":1138903,"pop":525466,"ConsBase":1.338967,"CITBase":1.226538,"PriceIndex":0.96,"NGDP":38678},{"province":"PE","FiscalYear":"2021/22","MovingAverage":1,"FC_nonres":1030884,"FC_res":232,"pop":154284,"ConsBase":0.379703,"CITBase":0.195322,"PriceIndex":0.95,"NGDP":8567},{"province":"NS","FiscalYear":"2021/22","MovingAverage":1,"FC_nonres":7065344,"FC_res":103228,"pop":960642,"ConsBase":2.32553,"CITBase":1.250804,"PriceIndex":0.98,"NGDP":51385},{"province":"NB","FiscalYear":"2021/22","MovingAverage":1,"FC_nonres":5268055,"FC_res":76527,"pop":772061,"ConsBase":1.870489,"CITBase":1.072248,"PriceIndex":0.92,"NGDP":41290},{"province":"QC","FiscalYear":"2021/22","MovingAverage":1,"FC_nonres":67753718,"FC_res":3516867,"pop":8415597,"ConsBase":20.602798,"CITBase":19.525147,"PriceIndex":0.93,"NGDP":507464},{"province":"ON","FiscalYear":"2021/22","MovingAverage":1,"FC_nonres":144953494,"FC_res":250065,"pop":14344637,"ConsBase":38.247708,"CITBase":45.079402,"PriceIndex":1.07,"NGDP":970146},{"province":"MB","FiscalYear":"2021/22","MovingAverage":1,"FC_nonres":10510234,"FC_res":146462,"pop":1354771,"ConsBase":3.237075,"CITBase":1.992323,"PriceIndex":0.93,"NGDP":79281},{"province":"SK","FiscalYear":"2021/22","MovingAverage":1,"FC_nonres":10468680,"FC_res":1711478,"pop":1162991,"ConsBase":3.109768,"CITBase":2.540078,"PriceIndex":1.01,"NGDP":88352},{"province":"AB","FiscalYear":"2021/22","MovingAverage":1,"FC_nonres":48852029,"FC_res":6058396,"pop":4309753,"ConsBase":13.456714,"CITBase":13.320305,"PriceIndex":1.01,"NGDP":380053},{"province":"BC","FiscalYear":"2021/22","MovingAverage":1,"FC_nonres":53779495,"FC_res":2478685,"pop":5022188,"ConsBase":15.431249,"CITBase":13.797833,"PriceIndex":1.04,"NGDP":357002},{"province":"NL","FiscalYear":"2020/21","MovingAverage":1,"FC_nonres":4519315,"FC_res":1208044,"pop":527652,"ConsBase":1.335766,"CITBase":0.592845,"PriceIndex":0.96,"NGDP":32176},{"province":"PE","FiscalYear":"2020/21","MovingAverage":1,"FC_nonres":1003765,"FC_res":211,"pop":150718,"ConsBase":0.350621,"CITBase":0.210961,"PriceIndex":0.95,"NGDP":7461},{"province":"NS","FiscalYear":"2020/21","MovingAverage":1,"FC_nonres":6966119,"FC_res":188207,"pop":951662,"ConsBase":2.270934,"CITBase":1.283483,"PriceIndex":0.98,"NGDP":46165},{"province":"NB","FiscalYear":"2020/21","MovingAverage":1,"FC_nonres":5173816,"FC_res":79820,"pop":767441,"ConsBase":1.842154,"CITBase":0.844468,"PriceIndex":0.92,"NGDP":37354},{"province":"QC","FiscalYear":"2020/21","MovingAverage":1,"FC_nonres":65480603,"FC_res":3459426,"pop":8315551,"ConsBase":19.96821,"CITBase":19.240932,"PriceIndex":0.93,"NGDP":451344},{"province":"ON","FiscalYear":"2020/21","MovingAverage":1,"FC_nonres":140790424,"FC_res":244297,"pop":14124351,"ConsBase":39.0074,"CITBase":45.778813,"PriceIndex":1.07,"NGDP":874354},{"province":"MB","FiscalYear":"2020/21","MovingAverage":1,"FC_nonres":10352180,"FC_res":148468,"pop":1337265,"ConsBase":3.241369,"CITBase":2.450632,"PriceIndex":0.93,"NGDP":72963},{"province":"SK","FiscalYear":"2020/21","MovingAverage":1,"FC_nonres":10373847,"FC_res":1591412,"pop":1152101,"ConsBase":3.147986,"CITBase":2.911867,"PriceIndex":1.01,"NGDP":77778},{"province":"AB","FiscalYear":"2020/21","MovingAverage":1,"FC_nonres":47601759,"FC_res":5178830,"pop":4254567,"ConsBase":14.09509,"CITBase":12.912704,"PriceIndex":1.01,"NGDP":301305},{"province":"BC","FiscalYear":"2020/21","MovingAverage":1,"FC_nonres":51392797,"FC_res":2912289,"pop":4938067,"ConsBase":14.74047,"CITBase":13.773296,"PriceIndex":1.04,"NGDP":307412},{"province":"NL","FiscalYear":"2019/20","MovingAverage":1,"FC_nonres":4488624,"FC_res":974919,"pop":528722,"ConsBase":1.391528,"CITBase":0.981326,"PriceIndex":0.96,"NGDP":35819},{"province":"PE","FiscalYear":"2019/20","MovingAverage":1,"FC_nonres":956988,"FC_res":248,"pop":147900,"ConsBase":0.354457,"CITBase":0.218535,"PriceIndex":0.95,"NGDP":7440},{"province":"NS","FiscalYear":"2019/20","MovingAverage":1,"FC_nonres":6758162,"FC_res":29418,"pop":944504,"ConsBase":2.294578,"CITBase":1.428078,"PriceIndex":0.98,"NGDP":46834},{"province":"NB","FiscalYear":"2019/20","MovingAverage":1,"FC_nonres":5039554,"FC_res":82861,"pop":763527,"ConsBase":1.858287,"CITBase":1.158795,"PriceIndex":0.92,"NGDP":38057},{"province":"QC","FiscalYear":"2019/20","MovingAverage":1,"FC_nonres":61992702,"FC_res":3356791,"pop":8240706,"ConsBase":19.824655,"CITBase":18.519923,"PriceIndex":0.93,"NGDP":459816},{"province":"ON","FiscalYear":"2019/20","MovingAverage":1,"FC_nonres":132433848,"FC_res":374837,"pop":13913578,"ConsBase":39.061077,"CITBase":46.981988,"PriceIndex":1.07,"NGDP":893224},{"province":"MB","FiscalYear":"2019/20","MovingAverage":1,"FC_nonres":9925825,"FC_res":146395,"pop":1317055,"ConsBase":3.256359,"CITBase":2.32495,"PriceIndex":0.93,"NGDP":74626},{"province":"SK","FiscalYear":"2019/20","MovingAverage":1,"FC_nonres":10186200,"FC_res":1516485,"pop":1138022,"ConsBase":3.260936,"CITBase":2.808068,"PriceIndex":1.01,"NGDP":84501},{"province":"AB","FiscalYear":"2019/20","MovingAverage":1,"FC_nonres":47622206,"FC_res":4396029,"pop":4201536,"ConsBase":14.20135,"CITBase":11.285868,"PriceIndex":1.01,"NGDP":352111},{"province":"BC","FiscalYear":"2019/20","MovingAverage":1,"FC_nonres":48199026,"FC_res":2757887,"pop":4863710,"ConsBase":14.496775,"CITBase":14.292468,"PriceIndex":1.04,"NGDP":308993},{"province":"NL","FiscalYear":"2018/19","MovingAverage":1,"FC_nonres":4330339,"FC_res":1175995,"pop":529440,"ConsBase":1.478137,"CITBase":0.780257,"PriceIndex":0.96,"NGDP":34589},{"province":"PE","FiscalYear":"2018/19","MovingAverage":1,"FC_nonres":887879,"FC_res":273,"pop":147707,"ConsBase":0.353809,"CITBase":0.213267,"PriceIndex":0.95,"NGDP":6983},{"province":"NS","FiscalYear":"2018/19","MovingAverage":1,"FC_nonres":6401287,"FC_res":48661,"pop":944816,"ConsBase":2.341479,"CITBase":1.437409,"PriceIndex":0.98,"NGDP":44875},{"province":"NB","FiscalYear":"2018/19","MovingAverage":1,"FC_nonres":4764858,"FC_res":87193,"pop":755608,"ConsBase":1.884415,"CITBase":1.034798,"PriceIndex":0.92,"NGDP":37158},{"province":"QC","FiscalYear":"2018/19","MovingAverage":1,"FC_nonres":58427907,"FC_res":3446640,"pop":8269128,"ConsBase":19.965884,"CITBase":18.711175,"PriceIndex":0.93,"NGDP":439686},{"province":"ON","FiscalYear":"2018/19","MovingAverage":1,"FC_nonres":121986594,"FC_res":231216,"pop":13838424,"ConsBase":39.159226,"CITBase":47.027746,"PriceIndex":1.07,"NGDP":860103},{"province":"MB","FiscalYear":"2018/19","MovingAverage":1,"FC_nonres":9398148,"FC_res":144876,"pop":1300914,"ConsBase":3.29496,"CITBase":2.45858,"PriceIndex":0.93,"NGDP":73372},{"province":"SK","FiscalYear":"2018/19","MovingAverage":1,"FC_nonres":9962363,"FC_res":1758144,"pop":1135723,"ConsBase":3.252282,"CITBase":2.802648,"PriceIndex":1.01,"NGDP":83672},{"province":"AB","FiscalYear":"2018/19","MovingAverage":1,"FC_nonres":47722114,"FC_res":4885237,"pop":4182771,"ConsBase":13.982156,"CITBase":12.291034,"PriceIndex":1.01,"NGDP":346160},{"province":"BC","FiscalYear":"2018/19","MovingAverage":1,"FC_nonres":43137282,"FC_res":2897899,"pop":4708562,"ConsBase":14.287652,"CITBase":13.243087,"PriceIndex":1.04,"NGDP":297392},{"province":"NL","FiscalYear":"2027/28","MovingAverage":0,"FC_nonres":5186754,"FC_res":2164253.887,"pop":550202,"ConsBase":1.276075,"CITBase":0.683789,"PriceIndex":0.96,"NGDP":50407.510302},{"province":"PE","FiscalYear":"2027/28","MovingAverage":0,"FC_nonres":1601164,"FC_res":64,"pop":181594,"ConsBase":0.376998,"CITBase":0.32707,"PriceIndex":0.95,"NGDP":12728.663208},{"province":"NS","FiscalYear":"2027/28","MovingAverage":0,"FC_nonres":10148977,"FC_res":10747.018,"pop":1095157,"ConsBase":2.380509,"CITBase":1.198119,"PriceIndex":0.98,"NGDP":76949.312168},{"province":"NB","FiscalYear":"2027/28","MovingAverage":0,"FC_nonres":7441912,"FC_res":41508,"pop":874711,"ConsBase":1.879105,"CITBase":1.133657,"PriceIndex":0.92,"NGDP":57448.404108},{"province":"QC","FiscalYear":"2027/28","MovingAverage":0,"FC_nonres":97684515,"FC_res":4406221,"pop":9051022,"ConsBase":20.255693,"CITBase":18.021221,"PriceIndex":0.93,"NGDP":699906.18984},{"province":"ON","FiscalYear":"2027/28","MovingAverage":0,"FC_nonres":205948028,"FC_res":327565,"pop":16216961,"ConsBase":38.492006,"CITBase":44.201875,"PriceIndex":1.07,"NGDP":1357374.209754},{"province":"MB","FiscalYear":"2027/28","MovingAverage":0,"FC_nonres":13734840,"FC_res":145251,"pop":1508582,"ConsBase":3.265959,"CITBase":2.200333,"PriceIndex":0.93,"NGDP":109947.03195},{"province":"SK","FiscalYear":"2027/28","MovingAverage":0,"FC_nonres":13772872,"FC_res":2751983,"pop":1266289,"ConsBase":3.007014,"CITBase":3.050457,"PriceIndex":1.01,"NGDP":129125.087936},{"province":"AB","FiscalYear":"2027/28","MovingAverage":0,"FC_nonres":70089924,"FC_res":18496322,"pop":5024631,"ConsBase":14.359263,"CITBase":16.934144,"PriceIndex":1.01,"NGDP":552066.67656},{"province":"BC","FiscalYear":"2027/28","MovingAverage":0,"FC_nonres":80233244,"FC_res":2322320,"pop":5702544,"ConsBase":14.707377,"CITBase":12.249335,"PriceIndex":1.04,"NGDP":490662.139744},{"province":"NL","FiscalYear":"2026/27","MovingAverage":0,"FC_nonres":4954947,"FC_res":1665947,"pop":546869,"ConsBase":1.236401,"CITBase":0.776243,"PriceIndex":0.96,"NGDP":49130.127},{"province":"PE","FiscalYear":"2026/27","MovingAverage":0,"FC_nonres":1432113,"FC_res":152,"pop":179709,"ConsBase":0.365353,"CITBase":0.208576,"PriceIndex":0.95,"NGDP":12145.671},{"province":"NS","FiscalYear":"2026/27","MovingAverage":0,"FC_nonres":9607245,"FC_res":10794.756,"pop":1082769,"ConsBase":2.352013,"CITBase":1.356314,"PriceIndex":0.98,"NGDP":73565.308},{"province":"NB","FiscalYear":"2026/27","MovingAverage":0,"FC_nonres":6878213,"FC_res":82767,"pop":858293,"ConsBase":1.85716,"CITBase":0.937305,"PriceIndex":0.92,"NGDP":55027.207},{"province":"QC","FiscalYear":"2026/27","MovingAverage":0,"FC_nonres":92191251,"FC_res":3653906,"pop":8995474,"ConsBase":20.328663,"CITBase":17.751364,"PriceIndex":0.93,"NGDP":672340.24},{"province":"ON","FiscalYear":"2026/27","MovingAverage":0,"FC_nonres":197059748,"FC_res":386010,"pop":16144797,"ConsBase":39.142205,"CITBase":43.330559,"PriceIndex":1.07,"NGDP":1306423.686},{"province":"MB","FiscalYear":"2026/27","MovingAverage":0,"FC_nonres":12821511,"FC_res":143039,"pop":1492144,"ConsBase":3.221348,"CITBase":2.020759,"PriceIndex":0.93,"NGDP":105820.05},{"province":"SK","FiscalYear":"2026/27","MovingAverage":0,"FC_nonres":12954423,"FC_res":2607931,"pop":1247868,"ConsBase":2.878548,"CITBase":3.077873,"PriceIndex":1.01,"NGDP":125730.368},{"province":"AB","FiscalYear":"2026/27","MovingAverage":0,"FC_nonres":66509330,"FC_res":22585183,"pop":4909030,"ConsBase":14.068945,"CITBase":17.968078,"PriceIndex":1.01,"NGDP":534948.33},{"province":"BC","FiscalYear":"2026/27","MovingAverage":0,"FC_nonres":76922059,"FC_res":2150192,"pop":5671114,"ConsBase":14.549362,"CITBase":12.57293,"PriceIndex":1.04,"NGDP":473612.104},{"province":"NL","FiscalYear":"2025/26","MovingAverage":0,"FC_nonres":4570229,"FC_res":1678411.252,"pop":538907,"ConsBase":1.234036,"CITBase":0.581525,"PriceIndex":0.96,"NGDP":43987.00642},{"province":"PE","FiscalYear":"2025/26","MovingAverage":0,"FC_nonres":1358819,"FC_res":202,"pop":173713,"ConsBase":0.372216,"CITBase":0.238064,"PriceIndex":0.95,"NGDP":11921.82511},{"province":"NS","FiscalYear":"2025/26","MovingAverage":0,"FC_nonres":8919980,"FC_res":9761.05296,"pop":1056486,"ConsBase":2.331007,"CITBase":1.169288,"PriceIndex":0.98,"NGDP":69396.0785},{"province":"NB","FiscalYear":"2025/26","MovingAverage":0,"FC_nonres":6536915,"FC_res":87236,"pop":832190,"ConsBase":1.877313,"CITBase":1.017003,"PriceIndex":0.92,"NGDP":51101.71752},{"province":"QC","FiscalYear":"2025/26","MovingAverage":0,"FC_nonres":86647544,"FC_res":3977271,"pop":8848020,"ConsBase":20.234264,"CITBase":17.493146,"PriceIndex":0.93,"NGDP":649965.4514},{"province":"ON","FiscalYear":"2025/26","MovingAverage":0,"FC_nonres":183485871,"FC_res":316598,"pop":15623207,"ConsBase":39.343538,"CITBase":40.831404,"PriceIndex":1.07,"NGDP":1259925.419},{"province":"MB","FiscalYear":"2025/26","MovingAverage":0,"FC_nonres":12330946,"FC_res":98606,"pop":1454743,"ConsBase":3.296677,"CITBase":1.929614,"PriceIndex":0.93,"NGDP":101500.7897},{"province":"SK","FiscalYear":"2025/26","MovingAverage":0,"FC_nonres":12367171,"FC_res":2506783,"pop":1209307,"ConsBase":2.937301,"CITBase":3.12321,"PriceIndex":1.01,"NGDP":117335.9432},{"province":"AB","FiscalYear":"2025/26","MovingAverage":0,"FC_nonres":63487159,"FC_res":19851497,"pop":4684514,"ConsBase":13.566182,"CITBase":21.473141,"PriceIndex":1.01,"NGDP":489659.463},{"province":"BC","FiscalYear":"2025/26","MovingAverage":0,"FC_nonres":71539525,"FC_res":2908281,"pop":5531553,"ConsBase":14.807466,"CITBase":12.143604,"PriceIndex":1.04,"NGDP":442894.5665},{"province":"NL","FiscalYear":"2024/25","MovingAverage":0,"FC_nonres":4709490,"FC_res":1456451.619,"pop":531583,"ConsBase":1.285594,"CITBase":0.824542,"PriceIndex":0.96,"NGDP":42219},{"province":"PE","FiscalYear":"2024/25","MovingAverage":0,"FC_nonres":1334685,"FC_res":218,"pop":167188,"ConsBase":0.373693,"CITBase":0.20249,"PriceIndex":0.95,"NGDP":10889},{"province":"NS","FiscalYear":"2024/25","MovingAverage":0,"FC_nonres":8672962,"FC_res":32206.92055,"pop":1025445,"ConsBase":2.320846,"CITBase":1.290277,"PriceIndex":0.98,"NGDP":65338},{"province":"NB","FiscalYear":"2024/25","MovingAverage":0,"FC_nonres":6528761,"FC_res":107763,"pop":809568,"ConsBase":1.857689,"CITBase":1.222222,"PriceIndex":0.92,"NGDP":48302},{"province":"QC","FiscalYear":"2024/25","MovingAverage":0,"FC_nonres":86766176,"FC_res":5391199,"pop":8672185,"ConsBase":20.266806,"CITBase":19.646683,"PriceIndex":0.93,"NGDP":616771},{"province":"ON","FiscalYear":"2024/25","MovingAverage":0,"FC_nonres":182685084,"FC_res":301849,"pop":15145006,"ConsBase":38.503609,"CITBase":43.118011,"PriceIndex":1.07,"NGDP":1197020},{"province":"MB","FiscalYear":"2024/25","MovingAverage":0,"FC_nonres":12071431,"FC_res":124302,"pop":1413409,"ConsBase":3.204288,"CITBase":2.099837,"PriceIndex":0.93,"NGDP":96125},{"province":"SK","FiscalYear":"2024/25","MovingAverage":0,"FC_nonres":12551879,"FC_res":4650043,"pop":1178422,"ConsBase":3.093886,"CITBase":3.184866,"PriceIndex":1.01,"NGDP":112839},{"province":"AB","FiscalYear":"2024/25","MovingAverage":0,"FC_nonres":59658785,"FC_res":25842618,"pop":4510891,"ConsBase":14.209649,"CITBase":14.719228,"PriceIndex":1.01,"NGDP":473937},{"province":"BC","FiscalYear":"2024/25","MovingAverage":0,"FC_nonres":71166243,"FC_res":5952349,"pop":5356284,"ConsBase":14.88394,"CITBase":13.691844,"PriceIndex":1.04,"NGDP":429089},{"province":"NL","FiscalYear":"2023/24","MovingAverage":0,"FC_nonres":5068905,"FC_res":1644906.231,"pop":520261,"ConsBase":1.338967,"CITBase":1.226538,"PriceIndex":0.96,"NGDP":40363},{"province":"PE","FiscalYear":"2023/24","MovingAverage":0,"FC_nonres":1257108,"FC_res":230,"pop":164231,"ConsBase":0.379703,"CITBase":0.195322,"PriceIndex":0.95,"NGDP":10134},{"province":"NS","FiscalYear":"2023/24","MovingAverage":0,"FC_nonres":8132555,"FC_res":118229.2362,"pop":989017,"ConsBase":2.32553,"CITBase":1.250804,"PriceIndex":0.98,"NGDP":60487},{"province":"NB","FiscalYear":"2023/24","MovingAverage":0,"FC_nonres":6062243,"FC_res":79824,"pop":789137,"ConsBase":1.870489,"CITBase":1.072248,"PriceIndex":0.92,"NGDP":46463},{"province":"QC","FiscalYear":"2023/24","MovingAverage":0,"FC_nonres":80739088,"FC_res":4999510,"pop":8597562,"ConsBase":20.602798,"CITBase":19.525147,"PriceIndex":0.93,"NGDP":582495},{"province":"ON","FiscalYear":"2023/24","MovingAverage":0,"FC_nonres":171257870,"FC_res":541057,"pop":14800017,"ConsBase":38.247708,"CITBase":45.079402,"PriceIndex":1.07,"NGDP":1138592},{"province":"MB","FiscalYear":"2023/24","MovingAverage":0,"FC_nonres":11747080,"FC_res":147280,"pop":1391283,"ConsBase":3.237075,"CITBase":1.992323,"PriceIndex":0.93,"NGDP":93045},{"province":"SK","FiscalYear":"2023/24","MovingAverage":0,"FC_nonres":11471551,"FC_res":2987771,"pop":1181564,"ConsBase":3.109768,"CITBase":2.540078,"PriceIndex":1.01,"NGDP":112895},{"province":"AB","FiscalYear":"2023/24","MovingAverage":0,"FC_nonres":53501159,"FC_res":17038730,"pop":4440066,"ConsBase":13.456714,"CITBase":13.320305,"PriceIndex":1.01,"NGDP":451008},{"province":"BC","FiscalYear":"2023/24","MovingAverage":0,"FC_nonres":63557548,"FC_res":4233478,"pop":5194646,"ConsBase":15.431249,"CITBase":13.797833,"PriceIndex":1.04,"NGDP":414465},{"province":"NL","FiscalYear":"2022/23","MovingAverage":0,"FC_nonres":4361546,"FC_res":739933.482,"pop":521945,"ConsBase":1.338967,"CITBase":1.226538,"PriceIndex":0.96,"NGDP":42036},{"province":"PE","FiscalYear":"2022/23","MovingAverage":0,"FC_nonres":1077430,"FC_res":223,"pop":161016,"ConsBase":0.379703,"CITBase":0.195322,"PriceIndex":0.95,"NGDP":9499},{"province":"NS","FiscalYear":"2022/23","MovingAverage":0,"FC_nonres":7080644,"FC_res":35865.11322,"pop":981274,"ConsBase":2.32553,"CITBase":1.250804,"PriceIndex":0.98,"NGDP":56228},{"province":"NB","FiscalYear":"2022/23","MovingAverage":0,"FC_nonres":5299400,"FC_res":72829,"pop":782438,"ConsBase":1.870489,"CITBase":1.072248,"PriceIndex":0.92,"NGDP":44913},{"province":"QC","FiscalYear":"2022/23","MovingAverage":0,"FC_nonres":69090918,"FC_res":3117660,"pop":8576784,"ConsBase":20.602798,"CITBase":19.525147,"PriceIndex":0.93,"NGDP":556139},{"province":"ON","FiscalYear":"2022/23","MovingAverage":0,"FC_nonres":147682187,"FC_res":363750,"pop":14744072,"ConsBase":38.247708,"CITBase":45.079402,"PriceIndex":1.07,"NGDP":1065260},{"province":"MB","FiscalYear":"2022/23","MovingAverage":0,"FC_nonres":10463238,"FC_res":165454,"pop":1380868,"ConsBase":3.237075,"CITBase":1.992323,"PriceIndex":0.93,"NGDP":88262},{"province":"SK","FiscalYear":"2022/23","MovingAverage":0,"FC_nonres":10214943,"FC_res":1225337,"pop":1179445,"ConsBase":3.109768,"CITBase":2.540078,"PriceIndex":1.01,"NGDP":117286},{"province":"AB","FiscalYear":"2022/23","MovingAverage":0,"FC_nonres":46328911,"FC_res":3749811,"pop":4419496,"ConsBase":13.456714,"CITBase":13.320305,"PriceIndex":1.01,"NGDP":469995},{"province":"BC","FiscalYear":"2022/23","MovingAverage":0,"FC_nonres":54751554,"FC_res":2224441,"pop":5157533,"ConsBase":15.431249,"CITBase":13.797833,"PriceIndex":1.04,"NGDP":400154},{"province":"NL","FiscalYear":"2021/22","MovingAverage":0,"FC_nonres":4431575,"FC_res":1082661.734,"pop":523629,"ConsBase":1.338967,"CITBase":1.226538,"PriceIndex":0.96,"NGDP":38678},{"province":"PE","FiscalYear":"2021/22","MovingAverage":0,"FC_nonres":1047035,"FC_res":246,"pop":157090,"ConsBase":0.379703,"CITBase":0.195322,"PriceIndex":0.95,"NGDP":8567},{"province":"NS","FiscalYear":"2021/22","MovingAverage":0,"FC_nonres":7144348,"FC_res":20415.644,"pop":968383,"ConsBase":2.32553,"CITBase":1.250804,"PriceIndex":0.98,"NGDP":51385},{"province":"NB","FiscalYear":"2021/22","MovingAverage":0,"FC_nonres":5329464,"FC_res":73598,"pop":776135,"ConsBase":1.870489,"CITBase":1.072248,"PriceIndex":0.92,"NGDP":41290},{"province":"QC","FiscalYear":"2021/22","MovingAverage":0,"FC_nonres":69603850,"FC_res":3575331,"pop":8489439,"ConsBase":20.602798,"CITBase":19.525147,"PriceIndex":0.93,"NGDP":507464},{"province":"ON","FiscalYear":"2021/22","MovingAverage":0,"FC_nonres":147740035,"FC_res":243362,"pop":14520631,"ConsBase":38.247708,"CITBase":45.079402,"PriceIndex":1.07,"NGDP":970146},{"province":"MB","FiscalYear":"2021/22","MovingAverage":0,"FC_nonres":10607177,"FC_res":143647,"pop":1367414,"ConsBase":3.237075,"CITBase":1.992323,"PriceIndex":0.93,"NGDP":79281},{"province":"SK","FiscalYear":"2021/22","MovingAverage":0,"FC_nonres":10457766,"FC_res":1788557,"pop":1171003,"ConsBase":3.109768,"CITBase":2.540078,"PriceIndex":1.01,"NGDP":88352},{"province":"AB","FiscalYear":"2021/22","MovingAverage":0,"FC_nonres":49501637,"FC_res":5937000,"pop":4362000,"ConsBase":13.456714,"CITBase":13.320305,"PriceIndex":1.01,"NGDP":380053},{"province":"BC","FiscalYear":"2021/22","MovingAverage":0,"FC_nonres":55000627,"FC_res":2086677,"pop":5082887,"ConsBase":15.431249,"CITBase":13.797833,"PriceIndex":1.04,"NGDP":357002},{"province":"NL","FiscalYear":"2020/21","MovingAverage":0,"FC_nonres":4509653,"FC_res":1341876,"pop":526329,"ConsBase":1.335766,"CITBase":0.592845,"PriceIndex":0.96,"NGDP":32176},{"province":"PE","FiscalYear":"2020/21","MovingAverage":0,"FC_nonres":1035285,"FC_res":203,"pop":152995,"ConsBase":0.350621,"CITBase":0.210961,"PriceIndex":0.95,"NGDP":7461},{"province":"NS","FiscalYear":"2020/21","MovingAverage":0,"FC_nonres":7141884,"FC_res":347245,"pop":957522,"ConsBase":2.270934,"CITBase":1.283483,"PriceIndex":0.98,"NGDP":46165},{"province":"NB","FiscalYear":"2020/21","MovingAverage":0,"FC_nonres":5277518,"FC_res":79135,"pop":770347,"ConsBase":1.842154,"CITBase":0.844468,"PriceIndex":0.92,"NGDP":37354},{"province":"QC","FiscalYear":"2020/21","MovingAverage":0,"FC_nonres":68090449,"FC_res":3624060,"pop":8378294,"ConsBase":19.96821,"CITBase":19.240932,"PriceIndex":0.93,"NGDP":451344},{"province":"ON","FiscalYear":"2020/21","MovingAverage":0,"FC_nonres":147082195,"FC_res":257710,"pop":14294193,"ConsBase":39.0074,"CITBase":45.778813,"PriceIndex":1.07,"NGDP":874354},{"province":"MB","FiscalYear":"2020/21","MovingAverage":0,"FC_nonres":10711006,"FC_res":146223,"pop":1352317,"ConsBase":3.241369,"CITBase":2.450632,"PriceIndex":0.93,"NGDP":72963},{"province":"SK","FiscalYear":"2020/21","MovingAverage":0,"FC_nonres":10622436,"FC_res":1780686,"pop":1162540,"ConsBase":3.147986,"CITBase":2.911867,"PriceIndex":1.01,"NGDP":77778},{"province":"AB","FiscalYear":"2020/21","MovingAverage":0,"FC_nonres":48860990,"FC_res":5886066,"pop":4295066,"ConsBase":14.09509,"CITBase":12.912704,"PriceIndex":1.01,"NGDP":301305},{"province":"BC","FiscalYear":"2020/21","MovingAverage":0,"FC_nonres":53961375,"FC_res":3014909,"pop":4991256,"ConsBase":14.74047,"CITBase":13.773296,"PriceIndex":1.04,"NGDP":307412},{"province":"NL","FiscalYear":"2019/20","MovingAverage":0,"FC_nonres":4554116,"FC_res":1053793,"pop":528602,"ConsBase":1.391528,"CITBase":0.981326,"PriceIndex":0.96,"NGDP":35819},{"province":"PE","FiscalYear":"2019/20","MovingAverage":0,"FC_nonres":998726,"FC_res":239,"pop":150263,"ConsBase":0.354457,"CITBase":0.218535,"PriceIndex":0.95,"NGDP":7440},{"province":"NS","FiscalYear":"2019/20","MovingAverage":0,"FC_nonres":6946142,"FC_res":24835,"pop":949795,"ConsBase":2.294578,"CITBase":1.428078,"PriceIndex":0.98,"NGDP":46834},{"province":"NB","FiscalYear":"2019/20","MovingAverage":0,"FC_nonres":5198113,"FC_res":79600,"pop":766323,"ConsBase":1.858287,"CITBase":1.158795,"PriceIndex":0.92,"NGDP":38057},{"province":"QC","FiscalYear":"2019/20","MovingAverage":0,"FC_nonres":63994513,"FC_res":3327048,"pop":8287917,"ConsBase":19.824655,"CITBase":18.519923,"PriceIndex":0.93,"NGDP":459816},{"province":"ON","FiscalYear":"2019/20","MovingAverage":0,"FC_nonres":138457824,"FC_res":541095,"pop":14052588,"ConsBase":39.061077,"CITBase":46.981988,"PriceIndex":1.07,"NGDP":893224},{"province":"MB","FiscalYear":"2019/20","MovingAverage":0,"FC_nonres":10223496,"FC_res":152330,"pop":1333132,"ConsBase":3.256359,"CITBase":2.32495,"PriceIndex":0.93,"NGDP":74626},{"province":"SK","FiscalYear":"2019/20","MovingAverage":0,"FC_nonres":10253443,"FC_res":1488653,"pop":1148959,"ConsBase":3.260936,"CITBase":2.808068,"PriceIndex":1.01,"NGDP":84501},{"province":"AB","FiscalYear":"2019/20","MovingAverage":0,"FC_nonres":46802718,"FC_res":5448056,"pop":4238794,"ConsBase":14.20135,"CITBase":11.285868,"PriceIndex":1.01,"NGDP":352111},{"province":"BC","FiscalYear":"2019/20","MovingAverage":0,"FC_nonres":51607901,"FC_res":2726480,"pop":4916237,"ConsBase":14.496775,"CITBase":14.292468,"PriceIndex":1.04,"NGDP":308993},{"province":"NL","FiscalYear":"2018/19","MovingAverage":0,"FC_nonres":4397684,"FC_res":1107071,"pop":530456,"ConsBase":1.478137,"CITBase":0.780257,"PriceIndex":0.96,"NGDP":34589},{"province":"PE","FiscalYear":"2018/19","MovingAverage":0,"FC_nonres":932215,"FC_res":273,"pop":149210,"ConsBase":0.353809,"CITBase":0.213267,"PriceIndex":0.95,"NGDP":6983},{"province":"NS","FiscalYear":"2018/19","MovingAverage":0,"FC_nonres":6588810,"FC_res":32774,"pop":947917,"ConsBase":2.341479,"CITBase":1.437409,"PriceIndex":0.98,"NGDP":44875},{"province":"NB","FiscalYear":"2018/19","MovingAverage":0,"FC_nonres":4925933,"FC_res":68477,"pop":756903,"ConsBase":1.884415,"CITBase":1.034798,"PriceIndex":0.92,"NGDP":37158},{"province":"QC","FiscalYear":"2018/19","MovingAverage":0,"FC_nonres":60682172,"FC_res":3285269,"pop":8312781,"ConsBase":19.965884,"CITBase":18.711175,"PriceIndex":0.93,"NGDP":439686},{"province":"ON","FiscalYear":"2018/19","MovingAverage":0,"FC_nonres":128070618,"FC_res":205947,"pop":13956099,"ConsBase":39.159226,"CITBase":47.027746,"PriceIndex":1.07,"NGDP":860103},{"province":"MB","FiscalYear":"2018/19","MovingAverage":0,"FC_nonres":9700611,"FC_res":149097,"pop":1315626,"ConsBase":3.29496,"CITBase":2.45858,"PriceIndex":0.93,"NGDP":73372},{"province":"SK","FiscalYear":"2018/19","MovingAverage":0,"FC_nonres":9916818,"FC_res":1315725,"pop":1146809,"ConsBase":3.252282,"CITBase":2.802648,"PriceIndex":1.01,"NGDP":83672},{"province":"AB","FiscalYear":"2018/19","MovingAverage":0,"FC_nonres":45755779,"FC_res":3469248,"pop":4230200,"ConsBase":13.982156,"CITBase":12.291034,"PriceIndex":1.01,"NGDP":346160},{"province":"BC","FiscalYear":"2018/19","MovingAverage":0,"FC_nonres":45640151,"FC_res":2892860,"pop":4750700,"ConsBase":14.287652,"CITBase":13.243087,"PriceIndex":1.04,"NGDP":297392}],"fgr":[{"FiscalYear":"2018/19","Value":18958259},{"FiscalYear":"2019/20","Value":19837259},{"FiscalYear":"2020/21","Value":20572844},{"FiscalYear":"2021/22","Value":20910789},{"FiscalYear":"2022/23","Value":21920222},{"FiscalYear":"2023/24","Value":23963000},{"FiscalYear":"2024/25","Value":25252833},{"FiscalYear":"2025/26","Value":26169704},{"FiscalYear":"2026/27","Value":27160323},{"FiscalYear":"2027/28","Value":28399900}],"demo":[{"province":"NL","demo_adj":0.01397},{"province":"PE","demo_adj":0.00435},{"province":"NS","demo_adj":0.02653},{"province":"NB","demo_adj":0.02127},{"province":"QC","demo_adj":0.229},{"province":"ON","demo_adj":0.38817},{"province":"MB","demo_adj":0.03589},{"province":"SK","demo_adj":0.03059},{"province":"AB","demo_adj":0.1126},{"province":"BC","demo_adj":0.13761}],"params":[{"name":"cit_base_total","value":61330122,"description":"Total CIT base ($000) used to scale the average provincial CIT rate scenario; S-Table 5 for 2023/24"},{"name":"cit_rate_baseline","value":11.5,"description":"Baseline average provincial CIT rate (%)"},{"name":"ab_sales_yield","value":1419,"description":"Alberta GST per-point yield ($M) used for the Alberta HST scenario; StatCan 36-10-0450-01"},{"name":"gst_total","value":58915000,"description":"Latest total GST revenues ($000) used for the GST-point transfer scenario; StatCan 36-10-0450-01"},{"name":"qc_twh","value":192.3,"description":"Quebec electricity generation (TWh), 2024; Hydro-Quebec annual report"},{"name":"bc_twh","value":59.5,"description":"B.C. electricity generation (TWh); StatCan 25-10-0020-01"},{"name":"mb_twh","value":30.5,"description":"Manitoba electricity generation (TWh); StatCan 25-10-0020-01"}],"built":"December 11, 2026"};
+</script>
+<script>
+/* ==========================================================================
+   Finances of the Nation -- Equalization model (JavaScript)
+   --------------------------------------------------------------------------
+   A line-by-line port of the R model used by the original Shiny simulator:
+     * baseline()  <- the fc() reactive in server.R (scenario adjustments)
+     * eqModel()   <- EQmodel() in setup.R (the equalization formula)
+     * run()       <- simData() + selectedData() in server.R
+   Units follow the R code: fiscal capacities and payments in $ thousands,
+   population in persons, per-capita values in dollars.
+
+   validate.R runs this file (through the V8 package) against the original
+   R code over a grid of scenarios. Re-run it after any change here.
+   ========================================================================== */
+(function (root) {
+  'use strict';
+
+  var PROVS = ['NL', 'PE', 'NS', 'NB', 'QC', 'ON', 'MB', 'SK', 'AB', 'BC'];
+
+  /* ---------- R-compatible numeric helpers ---------------------------------- */
+
+  // sum(): R accumulates in extended precision; Neumaier compensated summation
+  // reproduces that result for vectors of this size.
+  function sumR(a) {
+    var s = 0, c = 0;
+    for (var i = 0; i < a.length; i++) {
+      var x = a[i], t = s + x;
+      if (Math.abs(s) >= Math.abs(x)) c += (s - t) + x; else c += (x - t) + s;
+      s = t;
+    }
+    return s + c;
+  }
+
+  // round(x): R rounds exact halves to even ("banker's rounding").
+  function rint(x) {
+    var f = Math.floor(x), d = x - f;
+    if (d > 0.5) return f + 1;
+    if (d < 0.5) return f;
+    return (f % 2 === 0) ? f : f + 1;
+  }
+
+  // round(x, digits): R >= 4.0.0 algorithm (src/nmath/fround.c). Picks whichever
+  // of the two candidate values is closer to x; exact ties go to the even digit.
+  function roundR(x, digits) {
+    if (!digits) return rint(x);
+    if (!isFinite(x) || x === 0) return x;
+    var sgn = 1;
+    if (x < 0) { sgn = -1; x = -x; }
+    var l10x = Math.LOG10E * Math.LN2 * (0.5 + Math.floor(Math.log2(x)));
+    if (l10x + digits > 15) return sgn * x;
+    var p10 = Math.pow(10, digits), x10 = p10 * x, i10 = Math.floor(x10);
+    var xd = i10 / p10, xu = Math.ceil(x10) / p10;
+    var du = xu - x, dd = x - xd;
+    return sgn * ((du < dd || (du === dd && i10 % 2 === 1)) ? xu : xd);
+  }
+
+  function maxArr(a) { var m = -Infinity; for (var i = 0; i < a.length; i++) if (a[i] > m) m = a[i]; return m; }
+  function minArr(a) { var m = Infinity; for (var i = 0; i < a.length; i++) if (a[i] < m) m = a[i]; return m; }
+
+  // uniroot(): a direct port of R's Brent solver (R_zeroin2 in src/library/stats/src/zeroin.c)
+  // with uniroot's default tolerance, so the root matches R's to the last digit.
+  function zeroin(f, ax, bx, fa, fb, tol, maxit) {
+    var EPS = 2.220446049250313e-16;
+    var a = ax, b = bx, c = a, fc = fa;
+    maxit = maxit + 1;
+    if (fa === 0) return a;
+    if (fb === 0) return b;
+    while (maxit--) {
+      var prev_step = b - a, tol_act, p, q, new_step;
+      if (Math.abs(fc) < Math.abs(fb)) { a = b; b = c; c = a; fa = fb; fb = fc; fc = fa; }
+      tol_act = 2 * EPS * Math.abs(b) + tol / 2;
+      new_step = (c - b) / 2;
+      if (Math.abs(new_step) <= tol_act || fb === 0) return b;
+      if (Math.abs(prev_step) >= tol_act && Math.abs(fa) > Math.abs(fb)) {
+        var t1, cb, t2;
+        cb = c - b;
+        if (a === c) { t1 = fb / fa; p = cb * t1; q = 1.0 - t1; }
+        else {
+          q = fa / fc; t1 = fb / fc; t2 = fb / fa;
+          p = t2 * (cb * q * (q - t1) - (b - a) * (t1 - 1.0));
+          q = (q - 1.0) * (t1 - 1.0) * (t2 - 1.0);
+        }
+        if (p > 0) q = -q; else p = -p;
+        if (p < (0.75 * cb * q - Math.abs(tol_act * q) / 2) && p < Math.abs(prev_step * q / 2)) new_step = p / q;
+      }
+      if (Math.abs(new_step) < tol_act) new_step = (new_step > 0) ? tol_act : -tol_act;
+      a = b; fa = fb;
+      b += new_step; fb = f(b);
+      if ((fb > 0 && fc > 0) || (fb < 0 && fc < 0)) { c = a; fc = fa; }
+    }
+    return b;
+  }
+
+  function uniroot(f, lower, upper) {
+    var fl = f(lower), fu = f(upper);
+    // R stops with an error if the end points share a sign. Here the bracket is
+    // widened instead (only reachable in extreme user scenarios).
+    var k = 0;
+    while (fl * fu > 0 && k < 8) { lower *= 10; upper *= 10; fl = f(lower); fu = f(upper); k++; }
+    return zeroin(f, lower, upper, fl, fu, Math.pow(2.220446049250313e-16, 0.25), 1000);
+  }
+
+  /* ---------- Data helpers ------------------------------------------------------ */
+
+  function yearRows(data, year, ma) {
+    var rows = data.fc.filter(function (r) { return r.FiscalYear === year && +r.MovingAverage === +ma; });
+    rows.sort(function (x, y) { return PROVS.indexOf(x.province) - PROVS.indexOf(y.province); });
+    return rows;
+  }
+
+  function fgrValue(data, year) {
+    for (var i = 0; i < data.fgr.length; i++) if (data.fgr[i].FiscalYear === year) return data.fgr[i].Value;
+    return NaN;
+  }
+
+  function param(data, name) {
+    for (var i = 0; i < data.params.length; i++) if (data.params[i].name === name) return +data.params[i].value;
+    throw new Error('Missing policy parameter: ' + name);
+  }
+
+  /* ---------- Scenario baseline: port of fc() in server.R ------------------------------
+     opts: year, ma3yr, demo, macro, prices (0/1), res_rev (%), cit_prov (%),
+           rst_ab (%), hst_transfer (points), qc_hydro, bc_hydro, mb_hydro (c/kWh)
+     Returns rows (province, pop, FC_nonres, FC_res) plus the implied slider values. */
+  function baseline(data, o) {
+    var rows = yearRows(data, o.year, o.ma3yr);
+    if (rows.length !== 10) throw new Error('Expected 10 provinces for ' + o.year);
+
+    // Effective population (setup.R): national population split by demographic-adjusted shares
+    var dsum = sumR(PROVS.map(function (p) { return demoShare(data, p); }));
+    var popTot = sumR(rows.map(function (r) { return r.pop; }));
+
+    var cit = param(data, 'cit_base_total'), citBase = param(data, 'cit_rate_baseline'),
+        abY = param(data, 'ab_sales_yield'), gst = param(data, 'gst_total'),
+        qcT = param(data, 'qc_twh'), bcT = param(data, 'bc_twh'), mbT = param(data, 'mb_twh');
+
+    var out = rows.map(function (r) {
+      var pop = o.demo ? popTot * (demoShare(data, r.province) / dsum) : r.pop;
+      var n = r.FC_nonres, s = r.FC_res;
+      n = n + cit * r.CITBase * (o.cit_prov / citBase - 1) / 100;
+      n = n + 1000 * r.ConsBase * abY * o.rst_ab / 100;
+      if (r.province === 'QC') s = s + qcT * (1000000 / 100) * o.qc_hydro;
+      if (r.province === 'BC') s = s + bcT * (1000000 / 100) * o.bc_hydro;
+      if (r.province === 'MB') s = s + mbT * (1000000 / 100) * o.mb_hydro;
+      n = n + gst * r.ConsBase * o.hst_transfer / 500;
+      return { province: r.province, pop: pop, FC_nonres: n, FC_res: s, NGDP: r.NGDP, PriceIndex: r.PriceIndex };
+    });
+
+    // GDP approach: apportion total fiscal capacity by nominal GDP
+    if (o.macro) {
+      var tot = sumR(out.map(function (r) { return r.FC_nonres + r.FC_res * (o.res_rev / 100); }));
+      var gdp = sumR(out.map(function (r) { return r.NGDP; }));
+      out.forEach(function (r) { r.FC_nonres = r.NGDP * (tot / gdp); r.FC_res = 0; });
+    }
+
+    // Price-level adjustment: relative to the fiscal-capacity-weighted national average
+    if (o.prices) {
+      var w = out.map(function (r) { return r.FC_res + r.FC_nonres; });
+      var avg = sumR(out.map(function (r, i) { return w[i] !== 0 ? r.PriceIndex * w[i] : 0; })) / sumR(w);
+      out.forEach(function (r) { var p = r.PriceIndex / avg; r.FC_res = r.FC_res / p; r.FC_nonres = r.FC_nonres / p; });
+    }
+
+    return {
+      rows: out,
+      fc_pc: out.map(function (r) { return 1000 * r.FC_nonres / r.pop; }),   // $/person (slider)
+      nrrr: out.map(function (r) { return r.FC_res / 1000; })                // $ millions (slider)
+    };
+  }
+
+  function demoShare(data, prov) {
+    for (var i = 0; i < data.demo.length; i++) if (data.demo[i].province === prov) return +data.demo[i].demo_adj;
+    throw new Error('Missing demographic share for ' + prov);
+  }
+
+  /* ---------- The equalization formula: port of EQmodel() in setup.R ---------------------
+     sim: 10 rows of {province, pop, FC_nonres, FC_res} ($000)
+     NRRRshare: resource revenue inclusion rate (0-1); cap: fixed-growth-rule total ($000)
+     best, fcc: 0/1 switches; eq_level: standard as % of national average */
+  function eqModel(sim, NRRRshare, cap, best, fcc, eq_level) {
+    var n = sim.length, i;
+    var pop = sim.map(function (r) { return r.pop; });
+    var FCn = sim.map(function (r) { return r.FC_nonres; });
+    var FCr = sim.map(function (r) { return r.FC_res; });
+    var sumPop = sumR(pop);
+
+    // Step 3a: s.3.2(1)(a) -- 50% resource revenue inclusion
+    function entitlement(FC50) {
+      var std = roundR((1000 * sumR(FC50) / sumPop) * (eq_level / 100), 5);
+      return FC50.map(function (v, i) {
+        var FC50pc = roundR(1000 * v / pop[i], 5);
+        var e = rint((std - FC50pc) * pop[i] / 1000);
+        return e > 0 ? e : 0;
+      });
+    }
+    var EQa = entitlement(FCn.map(function (v, i) { return rint(v) + rint(NRRRshare * FCr[i]); }));
+
+    // Step 3b: s.3.2(1)(b) -- the "best-of" 0% inclusion alternative
+    var EQb = entitlement(FCn.map(function (v, i) { return best === 1 ? rint(v) : rint(v) + rint(NRRRshare * FCr[i]); }));
+    var EQ = EQa.map(function (v, i) { return Math.max(v, EQb[i]); });
+
+    // Step 4: fiscal capacity cap, s.3.4
+    var FCpc = EQ.map(function (v, i) { return roundR(1000 * ((FCn[i] + FCr[i] + v) / pop[i]), 5); });
+    var pop50plus = sumR(EQa.map(function (v, i) { return v > 0 ? pop[i] : 0; })) > 0.5 * sumPop;
+
+    function capStep(EQfor) {
+      var FCC;
+      if (pop50plus) {
+        FCC = sumR(FCpc.map(function (v, i) { return EQfor[i] > 0 ? v * pop[i] : 0; })) /
+              sumR(pop.map(function (p, i) { return EQfor[i] > 0 ? p : 0; }));
+      } else {
+        // receivers are penalised so the lowest non-receiver sets the cap
+        FCC = minArr(FCpc.map(function (v, i) { return v * (EQa[i] > 0 ? 1000000 : 1); }));
+      }
+      var FCCimpact = FCpc.map(function (v, i) { return (FCC < v && fcc === 1) ? rint((FCC - v) * pop[i] / 1000) : 0; });
+      var EQpostFCC = EQ.map(function (v, i) { return v + FCCimpact[i] > 0 ? v + FCCimpact[i] : 0; });
+      var FCpostFCC = EQ.map(function (v, i) {
+        return (v > 0 && EQpostFCC[i] === 0)
+          ? roundR(1000 * ((FCn[i] + FCr[i]) / pop[i]), 4)
+          : roundR(FCpc[i] + 1000 * FCCimpact[i] * (EQpostFCC[i] > 0 ? 1 : 0) / pop[i], 4);
+      });
+      return { EQfor: EQfor, FCC: FCC, FCCimpact: FCCimpact, EQpostFCC: EQpostFCC, FCpostFCC: FCpostFCC };
+    }
+
+    var s4 = capStep(EQa);
+    // Re-calculation provisions of s.3.4(3) and s.3.4(4)
+    function dropped(s) {
+      for (var i = 0; i < n; i++) if (s.EQfor[i] > 0 && s.EQpostFCC[i] === 0) return true;
+      return false;
+    }
+    var guard = 0;
+    while (pop50plus && dropped(s4) && guard++ < 1000) s4 = capStep(s4.EQpostFCC);
+
+    // Step 5: fixed growth rule -- scale back payments in excess of the aggregate
+    var EQpostFCC = s4.EQpostFCC, FCpostFCC = s4.FCpostFCC;
+    var FCCimpact = s4.FCCimpact.map(function (v, i) { return EQ[i] > 0 ? v : 0; });
+    function scaleBack(E) {
+      var excess = Math.max(0, sumR(E) - cap);
+      var excesspc = excess === 0 ? 0 : excess / sumR(pop.map(function (p, i) { return E[i] > 0 ? p : 0; }));
+      return E.map(function (v, i) { return v > excesspc * pop[i] ? rint(v - excesspc * pop[i]) : 0; });
+    }
+    var EQfinal = scaleBack(scaleBack(scaleBack(EQpostFCC)));
+
+    // Adjustment payments when total payments fall short of the fixed-growth amount
+    var A = 0, adj = pop.map(function () { return 0; });
+    if (sumR(EQfinal) < cap - 1) {
+      var totaladj = Math.max(0, cap - sumR(EQfinal));
+      var C = maxArr(FCpostFCC.map(function (v, i) { return v * (EQpostFCC[i] > 0 ? 1 : 0); }));
+      var noneReceive = sumR(EQpostFCC) === 0;
+      var adjFor = function (a) {
+        return pop.map(function (p, i) {
+          if (EQpostFCC[i] > 0 || noneReceive) return a * (a > 0 ? 1 : 0);
+          var diff = (C + a - FCpostFCC[i]);
+          return diff < 0 ? 0 : diff;
+        });
+      };
+      var gap = function (a) {
+        var ad = adjFor(a);
+        return totaladj - sumR(pop.map(function (p, i) { return p * ad[i] / 1000; }));
+      };
+      A = uniroot(gap, -10000, 10000);
+      adj = adjFor(A);
+      EQfinal = EQfinal.map(function (v, i) { return rint(v + pop[i] * adj[i] / 1000); });
+    }
+
+    return sim.map(function (r, i) {
+      return {
+        province: r.province, pop: pop[i], FC_nonres: FCn[i], FC_res: FCr[i],
+        FCpc: FCpc[i], EQa: EQa[i], EQb: EQb[i], EQ: EQ[i], FCC: s4.FCC,
+        FCCimpact: FCCimpact[i], EQpostFCC: EQpostFCC[i], FCpostFCC: FCpostFCC[i],
+        EQfinal: EQfinal[i], adj: adj[i], A: A
+      };
+    });
+  }
+
+  /* ---------- Full run: port of simData() and selectedData() in server.R ------------------
+     fc_pc: non-resource fiscal capacity ($/person) by province (the sliders)
+     nrrr:  resource revenues ($ millions) by province (the sliders)                    */
+  function run(data, o, fc_pc, nrrr, base) {
+    base = base || baseline(data, o);
+    var sim = base.rows.map(function (r, i) {
+      return { province: r.province, pop: r.pop, FC_nonres: fc_pc[i] * r.pop / 1000, FC_res: nrrr[i] * 1000 };
+    });
+    var res = eqModel(sim, o.res_rev / 100, fgrValue(data, o.year), o.bestof ? 1 : 0, o.fcc ? 1 : 0, o.eq_level);
+    res.forEach(function (r) {
+      if (!o.impose_cap) r.EQfinal = r.EQpostFCC;
+      r.EQpc = 1000 * r.EQfinal / r.pop;
+      r.FCnum = (r.FC_nonres + r.FC_res) * 1000 / r.pop;
+      r.FCnrrr = r.FC_res * 1000 / r.pop;
+    });
+    return res;
+  }
+
+  var api = { PROVS: PROVS, baseline: baseline, eqModel: eqModel, run: run, fgrValue: fgrValue,
+              roundR: roundR, sumR: sumR, uniroot: uniroot };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.EQModel = api;
+})(this);
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var DATA = window.EQ_DATA, M = window.EQModel, PROVS = M.PROVS;
+
+  /* ======================================================================
+     Configuration
+     ====================================================================== */
+  var NAMES = { NL: 'Newfoundland and Labrador', PE: 'Prince Edward Island', NS: 'Nova Scotia', NB: 'New Brunswick',
+    QC: 'Quebec', ON: 'Ontario', MB: 'Manitoba', SK: 'Saskatchewan', AB: 'Alberta', BC: 'British Columbia' };
+  var CHART_ORDER = ['BC', 'AB', 'SK', 'MB', 'ON', 'QC', 'NB', 'NS', 'PE', 'NL'];   // west to east
+
+  // Province slider ranges and steps (from ui.R). Ranges widen automatically
+  // if a scenario's baseline value comes close to the maximum.
+  var PROV_CFG = {
+    fc:   { min: 0, max: 16000, step: 100 },
+    nrrr: { NL: [3000, 100], PE: [1, 0.1], NS: [300, 10], NB: [300, 10], QC: [15000, 100],
+            ON: [1000, 10], MB: [2000, 10], SK: [6000, 100], AB: [35000, 100], BC: [6000, 100] }
+  };
+
+  // Scalar sliders: id -> label, range, step, formatting
+  var SLIDERS = {
+    res_rev:      { label: 'Resource revenue inclusion rate', min: 0, max: 100, step: 5, fmt: function (v) { return v + '%'; } },
+    eq_level:     { label: 'Equalization standard (% of national average)', min: 95, max: 105, step: 1, fmt: function (v) { return v + '%'; } },
+    rst_ab:       { label: 'Alberta sales tax rate (HST)', min: 0, max: 10, step: 1, fmt: function (v) { return v + '%'; } },
+    hst_transfer: { label: 'Federal GST-point transfer to provinces', min: 0, max: 5, step: 1, fmt: function (v) { return v + (v === 1 ? ' point' : ' points'); } },
+    cit_prov:     { label: 'Average provincial corporate income tax rate', min: 8, max: 15, step: 0.5, fmt: function (v) { return v.toFixed(1) + '%'; } },
+    bc_hydro:     { label: 'Increase B.C. electricity prices', min: 0, max: 4, step: 1, fmt: function (v) { return '+' + v + ' \u00a2/kWh'; } },
+    mb_hydro:     { label: 'Increase Manitoba electricity prices', min: 0, max: 4, step: 1, fmt: function (v) { return '+' + v + ' \u00a2/kWh'; } },
+    qc_hydro:     { label: 'Increase Quebec electricity prices', min: 0, max: 4, step: 1, fmt: function (v) { return '+' + v + ' \u00a2/kWh'; } }
+  };
+  var SWITCHES = ['impose_cap', 'fcc', 'bestof', 'ma3yr', 'prices', 'demo', 'macro'];
+
+  // Actual program settings (what "Reset" restores)
+  var DEFAULTS = { impose_cap: 1, fcc: 1, bestof: 1, ma3yr: 1, prices: 0, demo: 0, macro: 0,
+    res_rev: 50, eq_level: 100, rst_ab: 0, hst_transfer: 0, cit_prov: 11.5, qc_hydro: 0, bc_hydro: 0, mb_hydro: 0 };
+  // Inputs that change the baseline fiscal capacities (the fc() reactive in server.R).
+  // Changing any of these resets the province sliders, as in the Shiny app.
+  var BASELINE_KEYS = ['year', 'ma3yr', 'demo', 'macro', 'prices', 'rst_ab', 'hst_transfer', 'cit_prov', 'qc_hydro', 'bc_hydro', 'mb_hydro'];
+
+  var YEARS = unique(DATA.fc.map(function (r) { return r.FiscalYear; })).sort().reverse();
+
+  /* ======================================================================
+     State
+     ====================================================================== */
+  var S = Object.assign({ year: YEARS[0] }, DEFAULTS);
+  var base = null;        // baseline fiscal capacities for current inputs
+  var actual = null;      // results under the actual program for the selected year
+  var res = null;         // results for the current scenario
+  var fcMax = PROVS.map(function () { return PROV_CFG.fc.max; });
+  var nrMax = PROVS.map(function (p) { return PROV_CFG.nrrr[p][0]; });
+  var activeProv = 'NL', activeTab = 'summary';
+
+  /* ======================================================================
+     Formatting helpers
+     ====================================================================== */
+  function unique(a) { return a.filter(function (v, i) { return a.indexOf(v) === i; }); }
+  var nf = {};
+  function num(x, dp) { dp = dp || 0; nf[dp] = nf[dp] || new Intl.NumberFormat('en-CA', { minimumFractionDigits: dp, maximumFractionDigits: dp }); return nf[dp].format(x); }
+  function dollar(x, dp) {
+    if (x === null || x === undefined || isNaN(x)) return '';
+    var v = Math.abs(x) < 0.5 * Math.pow(10, -(dp || 0)) ? 0 : x;
+    return (v < 0 ? '\u2212$' : '$') + num(Math.abs(v), dp);
+  }
+  function signed(x, dp) { if (Math.abs(x) < 0.5 * Math.pow(10, -(dp || 0))) return '$0'; return (x > 0 ? '+' : '') + dollar(x, dp); }
+  function stepDecimals(step) { var s = String(step); return s.indexOf('.') < 0 ? 0 : s.length - s.indexOf('.') - 1; }
+  function el(tag, attrs, html) { var e = document.createElement(tag); for (var k in attrs || {}) e.setAttribute(k, attrs[k]); if (html !== undefined) e.innerHTML = html; return e; }
+  function $(id) { return document.getElementById(id); }
+  function niceMax(v, step) { var m = Math.pow(10, Math.floor(Math.log10(v))); return Math.ceil(v / m) * m < v * 1.1 ? Math.ceil(v * 1.25 / step) * step : Math.ceil(v / m) * m; }
+
+  /* ======================================================================
+     Build controls
+     ====================================================================== */
+  function setPct(r) { var lo = +r.min, hi = +r.max, v = +r.value; r.style.setProperty('--pct', (hi > lo ? (v - lo) / (hi - lo) * 100 : 0) + '%'); }
+
+  function buildScalarSliders() {
+    document.querySelectorAll('[data-slider]').forEach(function (box) {
+      var id = box.getAttribute('data-slider'), c = SLIDERS[id];
+      box.innerHTML = '<div class="ctl-head"><label for="' + id + '">' + c.label + '</label><span class="val" id="' + id + '_val"></span></div>' +
+        '<input type="range" id="' + id + '" min="' + c.min + '" max="' + c.max + '" step="' + c.step + '">';
+      var r = $(id);
+      r.addEventListener('input', function () {
+        var v = +r.value; setPct(r); $(id + '_val').textContent = c.fmt(v);
+        setInput(id, v);
+      });
+    });
+  }
+
+  function buildProvinceControls() {
+    var tabs = $('ptabs'), panels = $('ppanels');
+    PROVS.forEach(function (p, i) {
+      var t = el('button', { class: 'ptab', role: 'tab', type: 'button', id: 'ptab-' + p, 'aria-selected': p === activeProv ? 'true' : 'false', 'aria-controls': 'ppanel-' + p, title: NAMES[p] }, p);
+      t.addEventListener('click', function () { selectProv(p); });
+      tabs.appendChild(t);
+
+      var nr = PROV_CFG.nrrr[p];
+      var pn = el('div', { class: 'ppanel', role: 'tabpanel', id: 'ppanel-' + p, 'aria-labelledby': 'ptab-' + p });
+      if (p !== activeProv) pn.hidden = true;
+      pn.innerHTML = '<h3>' + NAMES[p] + '</h3>' +
+        provCtl(p, 'fc', 'Non-resource fiscal capacity ($/person)', PROV_CFG.fc.step) +
+        provCtl(p, 'nrrr', 'Resource revenues ($ millions)', nr[1]);
+      panels.appendChild(pn);
+    });
+    PROVS.forEach(function (p, i) {
+      ['fc', 'nrrr'].forEach(function (kind) {
+        var r = $(p + '_' + kind), n = $(p + '_' + kind + '_num');
+        var step = kind === 'fc' ? PROV_CFG.fc.step : PROV_CFG.nrrr[p][1];
+        // Range inputs use step="any" so the baseline value is kept exactly;
+        // dragging snaps to the slider's step, as in the Shiny app.
+        r.addEventListener('input', function () {
+          var v = Math.round(+r.value / step) * step;
+          v = +v.toFixed(stepDecimals(step));
+          setProv(i, kind, v);
+        });
+        n.addEventListener('change', function () {
+          var v = parseFloat(String(n.value).replace(/[$,\s]/g, ''));
+          if (isNaN(v) || v < 0) { syncProv(i); return; }
+          var arr = kind === 'fc' ? fcMax : nrMax;
+          if (v > arr[i]) arr[i] = niceMax(v, step);
+          setProv(i, kind, v);
+        });
+        n.addEventListener('keydown', function (e) { if (e.key === 'Enter') n.blur(); });
+      });
+      $(p + '_reset').addEventListener('click', function () {
+        S.fc_pc[i] = base.fc_pc[i]; S.nrrr[i] = base.nrrr[i]; syncProv(i); update();
+      });
+    });
+  }
+
+  function provCtl(p, kind, label, step) {
+    var id = p + '_' + kind;
+    var foot = kind === 'nrrr' ? '<button class="linkbtn" type="button" id="' + p + '_reset" hidden>Reset ' + p + ' to baseline</button>' : '';
+    return '<div class="ctl"><div class="ctl-head"><label for="' + id + '">' + label + '</label>' +
+      '<input class="num" id="' + id + '_num" inputmode="decimal" aria-label="' + label + ', ' + NAMES[p] + '"></div>' +
+      '<input type="range" id="' + id + '" min="0" step="any">' +
+      '<div class="ctl-foot"><span id="' + id + '_base"></span>' + foot + '</div></div>';
+  }
+
+  function selectProv(p) {
+    activeProv = p;
+    PROVS.forEach(function (q) {
+      $('ptab-' + q).setAttribute('aria-selected', q === p ? 'true' : 'false');
+      $('ppanel-' + q).hidden = q !== p;
+    });
+  }
+
+  /* ======================================================================
+     State updates
+     ====================================================================== */
+  function setInput(key, v) {
+    S[key] = v;
+    var rebase = BASELINE_KEYS.indexOf(key) >= 0 || (key === 'res_rev' && S.macro);
+    if (rebase) rebaseline(true);
+    if (key === 'year') computeActual();
+    update();
+  }
+
+  function setProv(i, kind, v) {
+    if (kind === 'fc') S.fc_pc[i] = v; else S.nrrr[i] = v;
+    syncProv(i);
+    update();
+  }
+
+  function rebaseline(resetProvinces) {
+    base = M.baseline(DATA, S);
+    if (resetProvinces || !S.fc_pc) { S.fc_pc = base.fc_pc.slice(); S.nrrr = base.nrrr.slice(); }
+    PROVS.forEach(function (p, i) {
+      if (base.fc_pc[i] > 0.9 * fcMax[i]) fcMax[i] = niceMax(base.fc_pc[i], 1000);
+      if (base.nrrr[i] > 0.9 * nrMax[i]) nrMax[i] = niceMax(base.nrrr[i], PROV_CFG.nrrr[p][1] * 10);
+      syncProv(i);
+    });
+  }
+
+  function computeActual() {
+    var o = Object.assign({ year: S.year }, DEFAULTS);
+    var b = M.baseline(DATA, o);
+    actual = M.run(DATA, o, b.fc_pc, b.nrrr, b);
+  }
+
+  function syncProv(i) {
+    var p = PROVS[i];
+    [['fc', S.fc_pc[i], base.fc_pc[i], fcMax[i], PROV_CFG.fc.step, function (v) { return dollar(v, 0); }],
+     ['nrrr', S.nrrr[i], base.nrrr[i], nrMax[i], PROV_CFG.nrrr[p][1], function (v) { return dollar(v, stepDecimals(PROV_CFG.nrrr[p][1])) + 'M'; }]
+    ].forEach(function (a) {
+      var id = p + '_' + a[0], r = $(id), dp = a[0] === 'fc' ? 0 : stepDecimals(a[4]);
+      if (a[1] > a[3]) { a[3] = niceMax(a[1], a[4]); (a[0] === 'fc' ? fcMax : nrMax)[i] = a[3]; }
+      r.max = a[3]; r.value = a[1]; setPct(r);
+      if (document.activeElement !== $(id + '_num')) $(id + '_num').value = num(a[1], dp);
+      $(id + '_base').textContent = 'Baseline ' + a[5](a[2]);
+    });
+    var mod = S.fc_pc[i] !== base.fc_pc[i] || S.nrrr[i] !== base.nrrr[i];
+    $('ptab-' + p).classList.toggle('mod', mod);
+    $(p + '_reset').hidden = !mod;
+  }
+
+  function syncAll() {
+    $('fc_fy').value = S.year;
+    SWITCHES.forEach(function (k) { $(k).checked = !!S[k]; });
+    Object.keys(SLIDERS).forEach(function (k) { var r = $(k); r.value = S[k]; setPct(r); $(k + '_val').textContent = SLIDERS[k].fmt(+S[k]); });
+    PROVS.forEach(function (p, i) { syncProv(i); });
+  }
+
+  function reset() {
+    Object.assign(S, DEFAULTS, { year: YEARS[0] });
+    fcMax = PROVS.map(function () { return PROV_CFG.fc.max; });
+    nrMax = PROVS.map(function (p) { return PROV_CFG.nrrr[p][0]; });
+    rebaseline(true); computeActual(); syncAll(); update();
+  }
+
+  /* ======================================================================
+     Run the model and render
+     ====================================================================== */
+  function update() {
+    layout();
+    res = M.run(DATA, S, S.fc_pc, S.nrrr, base);
+    renderKPIs();
+    renderActive();
+    writeHash();
+    buildDock(); postHeight(); placeFloat();
+  }
+
+  function isActualScenario() {
+    return res.every(function (r, i) { return r.EQfinal === actual[i].EQfinal; });
+  }
+
+  function renderKPIs() {
+    var tot = M.sumR(res.map(function (r) { return r.EQfinal; }));
+    var totA = M.sumR(actual.map(function (r) { return r.EQfinal; }));
+    var fgr = M.fgrValue(DATA, S.year);
+    $('kpi-total').textContent = dollar(tot / 1000, 0) + 'M';
+    var dTot = (tot - totA) / 1000;
+    $('kpi-total-d').textContent = isActualScenario() ? 'Actual program, ' + S.year :
+      Math.abs(dTot) < 0.5 ? 'Same total as actual program' : signed(dTot, 0) + 'M vs. actual program';
+    $('kpi-fgr').textContent = dollar(fgr / 1000, 0) + 'M';
+    $('kpi-fgr-d').textContent = S.impose_cap ? 'Applied in ' + S.year : 'Not applied in this scenario';
+    var rec = PROVS.filter(function (p, i) { return res[i].EQfinal > 0; });
+    $('kpi-rec').textContent = rec.length + ' of 10';
+    $('kpi-rec-d').textContent = rec.length ? rec.join(', ') : 'None';
+  }
+
+  function renderActive() {
+    if (activeTab === 'summary') chartSummary();
+    else if (activeTab === 'pc') chartEQ('pc');
+    else if (activeTab === 'mil') chartEQ('mil');
+    else if (activeTab === 't1') tablePC();
+    else if (activeTab === 't2') tableMil();
+  }
+
+  /* ---------------------------- Charts (SVG) ---------------------------- */
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var FONT = '-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif';
+  var measureCtx = document.createElement('canvas').getContext('2d');
+  function textWidth(t, size, weight) { measureCtx.font = (weight || 400) + ' ' + size + 'px ' + FONT; return measureCtx.measureText(t).width; }
+  function wrap(t, size, weight, maxW) {
+    var words = t.split(' '), lines = [], line = '';
+    words.forEach(function (w) { var test = line ? line + ' ' + w : w; if (textWidth(test, size, weight) > maxW && line) { lines.push(line); line = w; } else line = test; });
+    if (line) lines.push(line);
+    return lines;
+  }
+  function s(tag, attrs, parent, text) {
+    var e = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function niceTicks(lo, hi, n) {
+    if (hi <= lo) hi = lo + 1;
+    var raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
+    var step = (r <= 1 ? 1 : r <= 2 ? 2 : r <= 2.5 ? 2.5 : r <= 5 ? 5 : 10) * mag;
+    var t = [], a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step;
+    for (var v = a; v <= b + step / 2; v += step) t.push(Math.round(v / step) * step);
+    return t;
+  }
+  // Column path with rounded data-end (top for positive, bottom for negative)
+  function colPath(x, y0, y1, w, r) {
+    var top = Math.min(y0, y1), h = Math.abs(y1 - y0);
+    if (h < 0.5) return '';
+    r = Math.min(r, h, w / 2);
+    if (y1 <= y0) return 'M' + x + ',' + y0 + 'V' + (top + r) + 'Q' + x + ',' + top + ' ' + (x + r) + ',' + top + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + top + ' ' + (x + w) + ',' + (top + r) + 'V' + y0 + 'Z';
+    var bot = top + h;
+    return 'M' + x + ',' + y0 + 'V' + (bot - r) + 'Q' + x + ',' + bot + ' ' + (x + r) + ',' + bot + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + bot + ' ' + (x + w) + ',' + (bot - r) + 'V' + y0 + 'Z';
+  }
+
+  /* spec: { title, subtitle, yLabel, series:[{name,color,values}], stacked, yFloor, markers:{name,values}|null,
+             capLabels:fn|null, tooltip:fn(i) -> html } -- values are in CHART_ORDER */
+  function drawColumns(host, spec) {
+    var W = Math.max(300, Math.round(host.clientWidth || 800));
+    var narrow = W < 560;
+    var pad = narrow ? 10 : 16;
+    var titleSize = narrow ? 15 : 17, subSize = narrow ? 12 : 13;
+    var titleLines = wrap(spec.title, titleSize, 700, W - 2 * pad);
+    var subLines = wrap(spec.subtitle, subSize, 400, W - 2 * pad);
+    var legendItems = (spec.series.length > 1 || spec.markers) ? spec.series.map(function (sr) { return { name: sr.name, color: sr.color, kind: 'box' }; }) : [];
+    if (spec.markers) legendItems.push({ name: spec.markers.name, kind: 'tick' });
+
+    var y = pad + titleSize;
+    var H0 = plotH(420);       // plot height: about 18% shorter on tablet widths, full height on phones
+    var header = pad + titleLines.length * (titleSize * 1.25) + subLines.length * (subSize * 1.35) + 6 + (legendItems.length ? 26 : 0);
+    var left = narrow ? 68 : 76, right = pad + 4, xAxisH = 28;
+    var footerH = narrow ? 58 : 44;
+    var H = Math.round(header + 12 + H0 + xAxisH + footerH);
+
+    var svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, 'font-family': FONT, role: 'img', 'aria-label': spec.title });
+    s('rect', { x: 0, y: 0, width: W, height: H, fill: '#ffffff' }, svg);
+
+    // Title & subtitle
+    titleLines.forEach(function (l, k) { s('text', { x: pad, y: y + k * titleSize * 1.25, 'font-size': titleSize, 'font-weight': 700, fill: '#1f2328' }, svg, l); });
+    y += (titleLines.length - 1) * titleSize * 1.25 + subSize * 1.5;
+    subLines.forEach(function (l, k) { s('text', { x: pad, y: y + k * subSize * 1.35, 'font-size': subSize, fill: '#5b616b' }, svg, l); });
+    y += (subLines.length - 1) * subSize * 1.35 + 10;
+
+    // Legend
+    if (legendItems.length) {
+      var lx = pad; y += 12;
+      legendItems.forEach(function (it) {
+        if (it.kind === 'box') s('rect', { x: lx, y: y - 9, width: 12, height: 12, rx: 2, fill: it.color }, svg);
+        else s('rect', { x: lx - 1, y: y - 4, width: 14, height: 2.5, fill: '#1f2328' }, svg);
+        s('text', { x: lx + 18, y: y + 1, 'font-size': 12.5, fill: '#1f2328' }, svg, it.name);
+        lx += 18 + textWidth(it.name, 12.5) + 20;
+      });
+    }
+
+    // Scales
+    var n = CHART_ORDER.length;
+    var totals = CHART_ORDER.map(function (_, i) {
+      return spec.stacked ? spec.series.reduce(function (a, sr) { return a + Math.max(0, sr.values[i]); }, 0) : spec.series[0].values[i];
+    });
+    var vmax = Math.max.apply(null, totals.concat(spec.markers ? spec.markers.values : []).concat([spec.yFloor || 0]));
+    var vmin = Math.min.apply(null, [0].concat(spec.series.map(function (sr) { return Math.min.apply(null, sr.values); })));
+    if (vmax <= 0) vmax = 1;
+    var ticks = niceTicks(vmin, vmax * (spec.capLabels ? 1.06 : 1), 5);
+    var d0 = ticks[0], d1 = ticks[ticks.length - 1];
+    var top = header + 12, bottom = top + H0, plotW = W - left - right;
+    function Y(v) { return bottom - (v - d0) / (d1 - d0) * H0; }
+    var band = plotW / n, bw = Math.min(band * 0.62, 52);
+
+    // Gridlines & y axis
+    ticks.forEach(function (t) {
+      s('line', { x1: left, x2: W - right, y1: Y(t), y2: Y(t), stroke: t === 0 ? '#1f2328' : '#e6e8eb', 'stroke-width': t === 0 ? 1.5 : 1 }, svg);
+      s('text', { x: left - 8, y: Y(t) + 4, 'text-anchor': 'end', 'font-size': narrow ? 10.5 : 12, fill: '#5b616b' }, svg, dollar(t, 0));
+    });
+    var yl = s('text', { x: 0, y: 0, transform: 'translate(' + (narrow ? 10 : 14) + ',' + (top + H0 / 2) + ') rotate(-90)', 'text-anchor': 'middle', 'font-size': 12, fill: '#5b616b' }, svg, spec.yLabel);
+
+    // Columns
+    var g = s('g', {}, svg);
+    CHART_ORDER.forEach(function (p, i) {
+      var x = left + i * band + (band - bw) / 2, acc = 0;
+      spec.series.forEach(function (sr, k) {
+        var v = sr.values[i];
+        var y0 = Y(spec.stacked ? acc : 0), y1 = Y((spec.stacked ? acc : 0) + v);
+        var isTop = !spec.stacked || spec.series.slice(k + 1).every(function (o) { return o.values[i] <= 0; });
+        if (spec.stacked && k > 0 && v > 0) y0 -= 1;          // 2px surface gap between stacked segments
+        if (spec.stacked && k < spec.series.length - 1 && !isTop && v > 0) y1 += 1;
+        var d = isTop ? colPath(x, y0, y1, bw, 4) : ('M' + x + ',' + y0 + 'V' + y1 + 'H' + (x + bw) + 'V' + y0 + 'Z');
+        if (d) s('path', { d: d, fill: sr.color }, g);
+        if (spec.stacked) acc += Math.max(0, v);
+      });
+      if (spec.markers && (spec.markers.values[i] !== 0 || totals[i] !== 0)) {
+        var my = Y(spec.markers.values[i]);
+        s('rect', { x: x - 5, y: my - 1.25, width: bw + 10, height: 2.5, fill: '#1f2328' }, g);
+      }
+      if (spec.capLabels && band >= 44) {
+        var v0 = totals[i], lab = spec.capLabels(v0);
+        if (lab) {
+          // Value sits on the bar's cap; lift it above the actual-program marker only if the two would collide
+          var ly = Y(Math.max(0, v0)) - 6;
+          if (spec.markers) { var mk = Y(spec.markers.values[i]); if (mk < ly + 8 && mk > ly - 14) ly = mk - 6; }
+          s('text', { x: x + bw / 2, y: ly, 'text-anchor': 'middle', 'font-size': narrow ? 10.5 : 11.5, fill: '#1f2328', 'font-variant-numeric': 'tabular-nums' }, g, lab);
+        }
+      }
+      s('text', { x: x + bw / 2, y: bottom + 19, 'text-anchor': 'middle', 'font-size': narrow ? 12 : 13.5, 'font-weight': 700, fill: '#1f2328' }, svg, p);
+    });
+
+    // Footer: logo + caption
+    var fy = bottom + xAxisH + 12;
+    var logo = $('fon-logo');
+    var lh = narrow ? 18 : 22, lw = lh * 1109 / 140;
+    if (logo && logo.src) s('image', { href: logo.src, x: pad, y: fy, width: lw, height: lh }, svg);
+    var cap = 'See www.financesofthenation.ca/equalization for details.';
+    if (narrow) s('text', { x: pad, y: fy + lh + 18, 'font-size': 10.5, fill: '#6b717b' }, svg, cap);
+    else s('text', { x: W - pad, y: fy + lh - 5, 'text-anchor': 'end', 'font-size': 11, fill: '#6b717b' }, svg, cap);
+
+    // Hover layer (last so it sits on top)
+    CHART_ORDER.forEach(function (p, i) {
+      var hit = s('rect', { x: left + i * band, y: top, width: band, height: H0 + xAxisH, fill: 'transparent', 'data-hit': 1 }, svg);
+      hit.addEventListener('mousemove', function (e) { showTip(e, spec.tooltip(p)); });
+      hit.addEventListener('mouseleave', hideTip);
+      hit.addEventListener('touchstart', function (e) { var t = e.touches[0]; showTip(t, spec.tooltip(p)); }, { passive: true });
+    });
+
+    host.innerHTML = '';
+    host.appendChild(svg);
+  }
+
+  function byChartOrder(field, scale) {
+    return CHART_ORDER.map(function (p) { var i = PROVS.indexOf(p); return res[i][field] * (scale || 1); });
+  }
+  function actualChartOrder(field, scale) {
+    return CHART_ORDER.map(function (p) { var i = PROVS.indexOf(p); return actual[i][field] * (scale || 1); });
+  }
+
+  function tipRows(p) {
+    var i = PROVS.indexOf(p), r = res[i], a = actual[i], same = isActualScenario();
+    var rows = [
+      ['<span class="sw" style="background:#cc2529"></span>' + (S.macro ? 'GDP per capita (rescaled)' : 'Fiscal capacity'), dollar(r.FCnum, 0) + '/person'],
+      ['<span class="sw" style="background:#396ab1"></span>Equalization', dollar(r.EQpc, 0) + '/person'],
+      ['Equalization, total', dollar(r.EQfinal / 1000, 0) + 'M']
+    ];
+    if (!same) rows.push(['Change vs. actual', signed((r.EQfinal - a.EQfinal) / 1000, 0) + 'M']);
+    return '<div class="t">' + NAMES[p] + '</div>' + rows.map(function (x) { return '<div class="r"><span>' + x[0] + '</span><span>' + x[1] + '</span></div>'; }).join('');
+  }
+
+  function chartSummary() {
+    drawColumns($('chart-summary'), {
+      title: "Illustrating Canada's Equalization Payments for " + S.year,
+      subtitle: 'Displays the per capita fiscal capacity of each province, including 100% of resource revenues and equalization.',
+      yLabel: 'Dollars per capita', stacked: true, yFloor: 15000, markers: null, capLabels: null,
+      series: [
+        { name: S.macro ? 'GDP per Capita (Rescaled)' : 'Own-Source Fiscal Capacity', color: '#cc2529', values: byChartOrder('FCnum') },
+        { name: 'Equalization Payments', color: '#396ab1', values: byChartOrder('EQpc') }
+      ],
+      tooltip: tipRows
+    });
+  }
+
+  function chartEQ(kind) {
+    var pc = kind === 'pc', same = isActualScenario();
+    var field = pc ? 'EQpc' : 'EQfinal', scale = pc ? 1 : 1 / 1000;
+    drawColumns($(pc ? 'chart-pc' : 'chart-mil'), {
+      title: pc ? 'Equalization Payments per Capita for ' + S.year : 'Total Equalization Payments by Province for ' + S.year,
+      subtitle: pc ? "Displays each province's equalization payment per capita under the selected scenario." :
+                     "Displays each province's equalization payment (in millions of dollars) under the selected scenario.",
+      yLabel: pc ? 'Dollars per capita' : 'Millions of dollars', stacked: false,
+      series: [{ name: same ? 'Equalization' : 'Selected scenario', color: '#396ab1', values: byChartOrder(field, scale) }],
+      markers: same ? null : { name: 'Actual program', values: actualChartOrder(field, scale) },
+      capLabels: function (v) { return v > 0 ? dollar(v, 0) : ''; },
+      tooltip: tipRows
+    });
+  }
+
+  /* ------------------------------ Tables ------------------------------ */
+  function wmean(x, w) { return M.sumR(x.map(function (v, i) { return v * w[i]; })) / M.sumR(w); }
+
+  function tableData(kind) {
+    var pc = kind === 'pc', same = isActualScenario();
+    var head = ['Province', 'Non-resource fiscal capacity', 'Resource revenue', 'Pre-cap equalization', 'Fiscal capacity cap', 'Adjustment payments', 'Equalization'];
+    if (!same) head.push('Change vs. actual program');
+    var unit = pc ? ' ($/person)' : ' ($M)';
+    head = head.map(function (h, k) { return k ? h + unit : h; });
+    var rows = PROVS.map(function (p, i) {
+      var r = res[i], f = pc ? 1000 / r.pop : 1 / 1000;
+      var row = [p, r.FC_nonres * f, r.FC_res * f, r.EQ * f, r.FCCimpact * f, (r.EQfinal - r.EQpostFCC) * f, r.EQfinal * f];
+      if (!same) row.push((r.EQfinal - actual[i].EQfinal) * f);
+      return row;
+    });
+    var pop = res.map(function (r) { return r.pop; });
+    var tot;
+    if (pc) {
+      tot = ['Canada', wmean(res.map(function (r) { return r.FCnum - r.FCnrrr; }), pop), wmean(res.map(function (r) { return r.FCnrrr; }), pop), null, null, null, null];
+      if (!same) tot.push(null);
+    } else {
+      var sum = function (f) { return M.sumR(res.map(f)) / 1000; };
+      tot = ['Canada', sum(function (r) { return r.FC_nonres; }), sum(function (r) { return r.FC_res; }), sum(function (r) { return r.EQ; }),
+        sum(function (r) { return r.FCCimpact; }), sum(function (r) { return r.EQfinal - r.EQpostFCC; }), sum(function (r) { return r.EQfinal; })];
+      if (!same) tot.push(M.sumR(res.map(function (r, i) { return r.EQfinal - actual[i].EQfinal; })) / 1000);
+    }
+    return { head: head, rows: rows, total: tot, dp: function (k) { return pc && k === 6 ? 2 : 0; }, changeCol: same ? -1 : 7 };
+  }
+
+  function renderTable(tbl, d) {
+    var h = '<thead><tr>' + d.head.map(function (x) { return '<th scope="col">' + x + '</th>'; }).join('') + '</tr></thead><tbody>';
+    d.rows.concat([d.total]).forEach(function (row, ri) {
+      var isTot = ri === d.rows.length;
+      h += '<tr' + (isTot ? ' class="total"' : '') + '>' + row.map(function (v, k) {
+        if (k === 0) return '<td>' + (isTot ? v : '<abbr title="' + NAMES[v] + '" style="text-decoration:none">' + v + '</abbr>') + '</td>';
+        if (v === null) return '<td></td>';
+        var cls = k === d.changeCol ? (v > 0.5 ? ' class="pos"' : v < -0.5 ? ' class="neg"' : '') : '';
+        return '<td' + cls + '>' + (k === d.changeCol ? signed(v, 0) : dollar(v, d.dp(k))) + '</td>';
+      }).join('') + '</tr>';
+    });
+    tbl.innerHTML = h + '</tbody>';
+  }
+
+  function tablePC() {
+    renderTable($('table-pc'), tableData('pc'));
+    $('t1-note').textContent = 'Fiscal year ' + S.year + '. Canada row shows population-weighted averages. Resource revenue shown at 100%; the equalization formula includes it at the selected inclusion rate.';
+  }
+  function tableMil() {
+    renderTable($('table-mil'), tableData('mil'));
+    $('t2-note').textContent = 'Fiscal year ' + S.year + '. Resource revenue shown at 100%; the equalization formula includes it at the selected inclusion rate.';
+  }
+
+  /* ------------------------------ Tooltip ------------------------------ */
+  var tip = $('tip');
+  function showTip(e, html) {
+    tip.innerHTML = html; tip.classList.add('on');
+    var w = tip.offsetWidth, h = tip.offsetHeight, x = e.clientX + 14, y = e.clientY + 14;
+    if (x + w > window.innerWidth - 8) x = e.clientX - w - 14;
+    if (y + h > visBottom() - 8) y = e.clientY - h - 14;
+    tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(visTop() + 8, y) + 'px';
+  }
+  function hideTip() { tip.classList.remove('on'); }
+
+  /* ------------------------------ Downloads ------------------------------ */
+  function fileStem() { return 'equalization-' + S.year.replace('/', '-'); }
+  function saveBlob(blob, name) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  function downloadPNG(hostId) {
+    var svg = $(hostId).querySelector('svg'); if (!svg) return;
+    var clone = svg.cloneNode(true);
+    clone.setAttribute('xmlns', SVGNS);
+    clone.querySelectorAll('[data-hit]').forEach(function (n) { n.remove(); });
+    var w = +svg.getAttribute('width'), h = +svg.getAttribute('height'), scale = 2;
+    var img = new Image();
+    img.onload = function () {
+      var c = document.createElement('canvas'); c.width = w * scale; c.height = h * scale;
+      var ctx = c.getContext('2d'); ctx.scale(scale, scale); ctx.drawImage(img, 0, 0, w, h);
+      try { c.toBlob(function (b) { saveBlob(b, fileStem() + '-' + hostId.replace('chart-', '') + '.png'); }); }
+      catch (err) { toast('PNG export is unavailable in this preview. It works in the built file.'); }
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+  }
+  function downloadCSV(kind) {
+    var d = tableData(kind);
+    var q = function (v) { v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var lines = [d.head.map(q).join(',')];
+    d.rows.concat([d.total]).forEach(function (r) { lines.push(r.map(function (v, k) { return k === 0 ? q(v) : (v === null ? '' : (+v).toFixed(kind === 'pc' ? 2 : 3)); }).join(',')); });
+    saveBlob(new Blob([lines.join('\n')], { type: 'text/csv' }), fileStem() + (kind === 'pc' ? '-per-person' : '-millions') + '.csv');
+  }
+
+  var toastTimer;
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('on');
+    // embedded: the iframe is as tall as the tool, so place the message near the bottom of the visible part of the page
+    if (VIEW) { t.style.position = 'absolute'; t.style.bottom = 'auto'; t.style.top = Math.max(0, VIEW.top + VIEW.height - 64) + 'px'; } clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('on'); }, 2200); }
+
+  /* ------------------------ Shareable links (URL hash) ------------------------ */
+  var HASH_KEYS = { impose_cap: 'fgr', fcc: 'fcc', bestof: 'best', ma3yr: 'ma', prices: 'price', demo: 'demo', macro: 'gdp',
+    res_rev: 'rr', eq_level: 'std', rst_ab: 'abhst', hst_transfer: 'gst', cit_prov: 'cit', qc_hydro: 'qch', bc_hydro: 'bch', mb_hydro: 'mbh' };
+  function writeHash() {
+    var parts = [];
+    if (S.year !== YEARS[0]) parts.push('y=' + S.year.replace('/', '-'));
+    Object.keys(HASH_KEYS).forEach(function (k) { if (+S[k] !== +DEFAULTS[k]) parts.push(HASH_KEYS[k] + '=' + (+S[k])); });
+    var pv = [];
+    PROVS.forEach(function (p, i) {
+      if (S.fc_pc[i] !== base.fc_pc[i]) pv.push(p + '.fc.' + S.fc_pc[i]);
+      if (S.nrrr[i] !== base.nrrr[i]) pv.push(p + '.res.' + S.nrrr[i]);
+    });
+    if (pv.length) parts.push('p=' + pv.join('_'));
+    try { history.replaceState(null, '', parts.length ? '#' + parts.join('&') : location.pathname + location.search); } catch (e) { /* sandboxed */ }
+    // embedded on the same site: keep the page's address in step, so shared links open the WordPress page at this view
+    if (HOST) { try { HOST.history.replaceState(HOST.history.state, '', HOST.location.pathname + HOST.location.search + (parts.length ? '#' + parts.join('&') : '')); } catch (e) { /* ignore */ } }
+    else if (IN_FRAME) { try { window.parent.postMessage({ fonHash: (parts.length ? '#' + parts.join('&') : '') }, '*'); } catch (e) { /* ignore */ } }   // page on another site
+  }
+  function readHash() {
+    var h = location.hash || '';
+    if (h.length < 2 && HOST) { try { h = HOST.location.hash || ''; } catch (e) { /* ignore */ } }
+    h = h.replace(/^#/, ''); if (!h) return null;
+    var q = {}; h.split('&').forEach(function (kv) { var a = kv.split('='); q[a[0]] = decodeURIComponent(a[1] || ''); });
+    if (q.y && YEARS.indexOf(q.y.replace('-', '/')) >= 0) S.year = q.y.replace('-', '/');
+    Object.keys(HASH_KEYS).forEach(function (k) { var v = q[HASH_KEYS[k]]; if (v !== undefined && !isNaN(+v)) S[k] = +v; });
+    return q.p || null;
+  }
+  function applyProvHash(p) {
+    if (!p) return;
+    p.split('_').forEach(function (t) {
+      var a = t.split('.'), i = PROVS.indexOf(a[0]), v = parseFloat(a.slice(2).join('.'));
+      if (i < 0 || isNaN(v)) return;
+      if (a[1] === 'fc') S.fc_pc[i] = v; else if (a[1] === 'res') S.nrrr[i] = v;
+    });
+  }
+
+  /* ======================================================================
+     Layout for narrow screens and embedding
+       html.narrow: the tool is narrower than NARROW px (iPad portrait, narrow page columns, phones):
+                    results first, the government buttons above the headline numbers, and the
+                    other settings docked below the chart in one panel with tabs
+       html.phone:  narrower than PHONE px
+       html.emb:    inside an iframe whose page reports its scroll position ({fonView}), so the
+                    sidebar and the pinned summary bar are placed by script
+     ====================================================================== */
+  var NARROW = 1000, PHONE = 560, ROOT = document.documentElement;
+  var IN_FRAME = window.parent !== window, VIEW = null, pane = 'prov', wasNarrow = null;
+  // Embedded in a page on the same site (the usual case on financesofthenation.ca): the tool sizes its
+  // own iframe, follows the page's scrolling, and keeps the page's address in step with the view, so
+  // the embed code is just an iframe. On another site it falls back to the postMessage protocol below.
+  var HOST = null, FRAME = null, PAGE = null;   // PAGE: address of the embedding page on another site ({fonPage})
+  try { if (IN_FRAME && window.frameElement && window.parent.document) { HOST = window.parent; FRAME = window.frameElement; } } catch (e) { HOST = null; FRAME = null; }
+  function hostView() { var r = FRAME.getBoundingClientRect(); VIEW = { top: -r.top, height: HOST.innerHeight }; }
+  // on another site, ?embed in the iframe's address hides the tool's own logo and title
+  if (IN_FRAME && !HOST && /[?&]embed\b/.test(location.search)) ROOT.classList.add('embedded');
+  if (HOST) {
+    ROOT.classList.add('emb');
+    // data-fon-masthead="show" on the iframe keeps the tool's own logo and title
+    if (FRAME.getAttribute('data-fon-masthead') !== 'show') ROOT.classList.add('embedded');
+    FRAME.setAttribute('scrolling', 'no'); FRAME.style.overflow = 'hidden'; FRAME.style.display = 'block'; FRAME.style.border = '0';
+    hostView();
+    var hostQueued = false;
+    var onHost = function () {
+      if (hostQueued) return; hostQueued = true;
+      HOST.requestAnimationFrame(function () { hostQueued = false; hostView(); placeFloat(); });
+    };
+    HOST.addEventListener('scroll', onHost, { passive: true });
+    HOST.addEventListener('resize', onHost);
+  }
+  // The visible part of the tool, in its own coordinates (for tooltips)
+  function visTop() { return VIEW ? Math.max(0, VIEW.top) : 0; }
+  function visBottom() { return VIEW ? VIEW.top + VIEW.height : window.innerHeight; }
+  function isNarrow() { return ROOT.classList.contains('narrow'); }
+  function layout() {
+    var w = ROOT.clientWidth, narrow = w < NARROW;
+    ROOT.classList.toggle('narrow', narrow);
+    ROOT.classList.toggle('phone', w < PHONE);
+    ROOT.classList.toggle('notes-on', activeTab === 'notes');
+    if (narrow === wasNarrow) return;
+    wasNarrow = narrow;
+    $('intro').open = !narrow;
+    // the government buttons: above the headline numbers when narrow, in the sidebar when wide
+    var box = $('fy-box');
+    if (narrow) $('scope').appendChild(box);
+    else { var nx = document.querySelector('.sidebar [data-pane="prov"]'); nx.parentNode.insertBefore(box, nx); }
+    var nb = $('notes-block');
+    if (narrow) document.querySelector('.layout').appendChild(nb); else document.querySelector('main').appendChild(nb);
+  }
+  // Settings panel tabs (narrow screens): one group of settings at a time
+  var PANES = [['prov', 'Provinces'], ['rules', 'Program rules'], ['meas', 'Measurement']];
+  function buildDock() {
+    var h = $('dock-head');
+    if (!h.firstChild) {
+      h.innerHTML = '<div class="dock-title">Settings</div><div class="dock-tabs" role="tablist" aria-label="Settings">' + PANES.map(function (p) {
+        return '<button type="button" role="tab" data-pane-btn="' + p[0] + '">' + p[1] + '</button>';
+      }).join('') + '</div>';
+      h.querySelectorAll('[data-pane-btn]').forEach(function (b) {
+        b.addEventListener('click', function () { pane = b.getAttribute('data-pane-btn'); buildDock(); postHeight(); placeFloat(); });
+      });
+    }
+    h.querySelectorAll('[data-pane-btn]').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-pane-btn') === pane ? 'true' : 'false'); });
+    document.querySelectorAll('.sidebar [data-pane]').forEach(function (e) { e.classList.toggle('on', e.getAttribute('data-pane') === pane); });
+  }
+  function getView() {
+    if (VIEW) return VIEW;
+    if (IN_FRAME) return null;   // embedded without scroll reports: nothing floats
+    return { top: window.pageYOffset, height: window.innerHeight };
+  }
+  function docTop(e) { return e.getBoundingClientRect().top + window.pageYOffset; }
+  function scrollToEl(e) {
+    var y = docTop(e) - 8;
+    if (HOST) HOST.scrollTo({ top: FRAME.getBoundingClientRect().top + HOST.pageYOffset + y, behavior: 'smooth' });
+    else if (VIEW) { try { window.parent.postMessage({ fonScrollTo: y }, '*'); } catch (err) { /* ignore */ } }
+    else window.scrollTo({ top: y, behavior: 'smooth' });
+  }
+  var pinKey = '';
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function pinHTML() {
+    var out = '';
+    document.querySelectorAll('#kpis .kpi').forEach(function (c) {
+      var k = c.querySelector('.k').textContent, v = c.querySelector('.v').textContent;
+      if (!v || v === '–') return;
+      out += '<span class="pin-k"><span class="pin-l" title="' + esc(k) + '">' + esc(k) + '</span><b>' + esc(v) + '</b></span>';
+    });
+    return out + (isNarrow() ? '<button type="button" class="btn pin-go" id="pin-go">Chart &uarr;</button>' : '');
+  }
+  function placeFloat() {
+    var v = getView(), pin = $('pin'), side = document.querySelector('.sidebar'), narrow = isNarrow();
+    var show = false, pinH = 0;
+    if (v && activeTab !== 'notes') {
+      var kp = $('kpis'), lay = document.querySelector('.layout');
+      var kb = docTop(kp) + kp.offsetHeight, lb = docTop(lay) + lay.offsetHeight;
+      show = v.top > kb - 6 && v.top < lb - 80;
+    }
+    if (show) {
+      var html = pinHTML();
+      if (html !== pinKey) {
+        $('pin-in').innerHTML = html; pinKey = html;
+        var go = $('pin-go');
+        if (go) go.addEventListener('click', function () { scrollToEl(document.querySelector('.tabs')); });
+      }
+      pin.classList.add('show');
+      if (VIEW) pin.style.top = v.top + 'px';
+      pinH = pin.offsetHeight;
+    } else pin.classList.remove('show');
+  }
+  function postHeight() {
+    var h = Math.ceil(document.body.getBoundingClientRect().height);
+    if (HOST) { if (FRAME.style.height !== h + 'px') FRAME.style.height = h + 'px'; return; }
+    try { if (IN_FRAME) window.parent.postMessage({ fonHeight: h }, '*'); } catch (e) { /* ignore */ }
+  }
+  try { if (window.ResizeObserver && IN_FRAME) new ResizeObserver(function () { postHeight(); }).observe(document.body); } catch (e) { /* ignore */ }
+  window.addEventListener('scroll', function () { if (!VIEW) placeFloat(); }, { passive: true });
+  window.addEventListener('message', function (e) {
+    if (HOST || e.source !== window.parent || !e.data) return;
+    if (typeof e.data.fonPage === 'string' && /^https?:\/\//.test(e.data.fonPage)) PAGE = e.data.fonPage.split('#')[0];
+    if (!e.data.fonView) return;
+    var v = e.data.fonView;
+    if (!isFinite(v.top) || !isFinite(v.height)) return;
+    var first = !VIEW;
+    VIEW = { top: +v.top, height: +v.height };
+    if (first) ROOT.classList.add('emb');
+    placeFloat();
+    if (first) postHeight();
+  });
+  // Keep the selected view tab visible when the tab row scrolls sideways
+  function revealTab() {
+    var row = document.querySelector('.tabs'), b = row.querySelector('[aria-selected="true"]');
+    if (!b) return;
+    var l = b.offsetLeft - row.offsetLeft, r = l + b.offsetWidth;
+    if (l < row.scrollLeft) row.scrollLeft = Math.max(0, l - 16);
+    else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth + 16;
+    tabEdges();
+  }
+  function tabEdges() {
+    var row = document.querySelector('.tabs');
+    row.classList.toggle('more-l', row.scrollLeft > 2);
+    row.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
+  }
+
+  // charts are about 18% shorter on tablet widths so the chart and its settings fit together; full height on phones
+  function plotH(h) { return ROOT.classList.contains('narrow') && !ROOT.classList.contains('phone') ? Math.round(h * 0.82) : h; }
+
+  /* ======================================================================
+     Wire up and start
+     ====================================================================== */
+  function init() {
+    document.querySelector('.tabs').addEventListener('scroll', tabEdges, { passive: true });
+    var sel = $('fc_fy');
+    YEARS.forEach(function (y) { sel.appendChild(el('option', { value: y }, y)); });
+    sel.addEventListener('change', function () { setInput('year', sel.value); });
+
+    buildScalarSliders();
+    SWITCHES.forEach(function (k) { $(k).addEventListener('change', function () { setInput(k, $(k).checked ? 1 : 0); }); });
+
+    var provHash = readHash();
+    base = M.baseline(DATA, S);
+    S.fc_pc = base.fc_pc.slice(); S.nrrr = base.nrrr.slice();
+    buildProvinceControls();
+    applyProvHash(provHash);
+    rebaseline(false);
+    computeActual();
+    syncAll();
+
+    $('reset').addEventListener('click', reset);
+    $('share').addEventListener('click', function () {
+      var url = HOST ? HOST.location.href : PAGE ? PAGE + location.hash : location.href;
+      var done = function () { toast('Link to this scenario copied'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function () { window.prompt('Copy this link:', url); });
+      else window.prompt('Copy this link:', url);
+    });
+
+    document.querySelectorAll('.tab').forEach(function (t) {
+      t.addEventListener('click', function () {
+        activeTab = t.getAttribute('data-tab');
+        document.querySelectorAll('.tab').forEach(function (u) { u.setAttribute('aria-selected', u === t ? 'true' : 'false'); });
+        document.querySelectorAll('.panel').forEach(function (pn) { pn.hidden = pn.getAttribute('data-panel') !== activeTab; });
+        renderActive(); revealTab(); postHeight(); placeFloat();
+      });
+    });
+    document.querySelectorAll('[data-png]').forEach(function (b) { b.addEventListener('click', function () { downloadPNG(b.getAttribute('data-png')); }); });
+    document.querySelectorAll('[data-csv]').forEach(function (b) { b.addEventListener('click', function () { downloadCSV(b.getAttribute('data-csv')); }); });
+
+    var rt, lastW = document.querySelector('main').clientWidth;
+    window.addEventListener('resize', function () {
+      layout(); placeFloat();
+      clearTimeout(rt);
+      rt = setTimeout(function () { var w = document.querySelector('main').clientWidth; if (Math.abs(w - lastW) > 4) { lastW = w; renderActive(); } revealTab(); postHeight(); placeFloat(); }, 120);
+    });
+    $('built').textContent = DATA.built || '';
+
+    update();
+  }
+  init();
+})();
+// Tab row: arrow buttons for mouse users when tabs are off to the side (touch screens swipe instead)
+(function () {
+  var row = document.querySelector(".tabs"); if (!row) return;
+  var wrap = document.createElement("div"); wrap.className = "tabs-wrap";
+  row.parentNode.insertBefore(wrap, row); wrap.appendChild(row);
+  ["l", "r"].forEach(function (d) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "tab-arrow " + d; b.tabIndex = -1;   // keyboard users move between tabs with the arrow keys
+    b.setAttribute("aria-label", d === "l" ? "Show earlier tabs" : "Show more tabs");
+    b.innerHTML = d === "l" ? "&#8249;" : "&#8250;";
+    b.addEventListener("click", function () { row.scrollBy({ left: (d === "l" ? -1 : 1) * row.clientWidth * 0.7, behavior: "smooth" }); });
+    wrap.appendChild(b);
+  });
+  function edges() {
+    wrap.classList.toggle("more-l", row.scrollLeft > 2);
+    wrap.classList.toggle("more-r", row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
+    Array.prototype.forEach.call(wrap.querySelectorAll(".tab-arrow"), function (b) { b.style.height = row.clientHeight + "px"; });
+  }
+  row.addEventListener("scroll", edges, { passive: true });
+  window.addEventListener("resize", edges);
+  try { new ResizeObserver(edges).observe(row); } catch (e) { /* older browsers: scroll and resize still update it */ }
+  edges();
+})();
+</script>
+</body>
+</html>

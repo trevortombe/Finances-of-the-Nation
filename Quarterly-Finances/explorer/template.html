@@ -1,0 +1,1767 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quarterly Government Finances Explorer</title>
+<meta name="description" content="Finances of the Nation: quarterly revenue, spending and budget balances of Canada's federal, provincial and territorial, and local governments and the Canada and Quebec Pension Plans since 1961.">
+<link rel="license" href="https://creativecommons.org/licenses/by/4.0/">
+<!--
+  Finances of the Nation -- Quarterly Government Finances Explorer
+  -----------------------------------------------------------------
+  This is the editable template. It runs as-is when opened in a browser
+  (after build.R has written data.js). build.R inlines data.js, model.js and
+  the logo into a single self-contained quarterly_finances_explorer.html.
+
+  Where things live:
+    * ../qtr_revexp_data.csv  -> the data (built by ../R/update_data.R)
+    * model.js                -> units, annual totals, changes and growth rates
+    * data/*.csv              -> governments, item labels and groups, breakdowns, quick sets, shaded recessions
+    * this file               -> layout (HTML), styling (CSS) and the interface (JS below)
+-->
+<style>
+  :root {
+    --fon-red: #a71e23;
+    --ink: #1f2328;
+    --ink-2: #4a5059;
+    --muted: #6b717b;
+    --line: #e2e4e8;
+    --line-2: #eef0f2;
+    --surface: #ffffff;
+    --panel: #f7f7f8;
+    --accent: #396ab1;
+    --accent-weak: #e8eef8;
+    --radius: 8px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--surface); color: var(--ink); font: 15px/1.5 var(--font); }
+  a { color: var(--accent); }
+  button, input, select { font: inherit; color: inherit; }
+
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 20px 20px 40px; }
+
+  /* ---------- Masthead ---------- */
+  .masthead { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 28px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+  .masthead img { height: 34px; width: auto; display: block; }
+  .masthead h1 { margin: 0; font-size: 22px; line-height: 1.2; font-weight: 650; color: var(--fon-red); letter-spacing: -0.01em; }
+  .intro { margin: 14px 0 20px; max-width: 900px; color: var(--ink-2); font-size: 14.5px; }
+  .intro p { margin: 0 0 8px; }
+  .intro > summary { display: none; }
+  .narrow .intro { margin: 10px 0 12px; }
+  .narrow .intro > summary { display: list-item; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent); padding: 2px 0; }
+  .narrow .intro[open] > summary { margin-bottom: 6px; }
+
+  /* ---------- Layout ---------- */
+  /* Wide (two columns, settings on the left) or narrow (results first, settings docked below the
+     chart). The script sets html.narrow and html.phone from the tool's own width, so this follows
+     the iframe or page column rather than the screen. */
+  .layout { display: grid; grid-template-columns: clamp(300px, 27vw, 350px) minmax(0, 1fr); gap: 28px; align-items: start; }
+  main { min-width: 0; }
+  body { position: relative; }
+
+  .sidebar { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; position: static; top: auto; max-height: none; overflow: visible; overscroll-behavior: contain; }
+  html.emb .sidebar { position: static; top: auto; max-height: none; overflow: visible}
+  .narrow .layout { display: flex; flex-direction: column; gap: 16px; }
+  .narrow main { order: 1; width: 100%; }
+  .narrow .sidebar { order: 2; width: 100%; position: static; max-height: none; overflow: visible; padding: 12px 14px 14px; }
+  .narrow.notes-on .sidebar, .narrow.notes-on .scope { display: none; }
+  .dock-head { display: none; }
+  .narrow .dock-head { display: block; margin: 12px 0 10px; }
+  .dock-title { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); margin: 0 0 8px; font-weight: 650; }
+  .dock-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .dock-tabs::-webkit-scrollbar { display: none; }
+  .dock-tabs button { flex: 1 0 auto; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px 10px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+  .dock-tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .dock-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .narrow .sidebar [data-pane] { display: none; }
+  .narrow .sidebar [data-pane].on { display: block; }
+  .narrow .sidebar .pane-sep, .narrow .sidebar .pane-title, .narrow details.dl > summary { display: none; }
+  .narrow .sidebar [data-pane] > div:first-child > h2:first-child, .narrow .sidebar [data-pane] > h2:first-child { margin-top: 2px; }
+
+  /* Narrow screens: the government buttons sit above the headline numbers */
+  .scope:empty { display: none; }
+  .scope { margin-bottom: 12px; }
+  .scope #gov-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .scope h2 { display: flex; align-items: center; margin: 0 4px 0 0; font-size: 13.5px; font-weight: 600; }
+  .scope .chosen { width: 100%; margin-top: 0; }
+  .scope .ptabs, .scope .ptabs.three { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; }
+  .scope .ptabs .ptab { min-width: 40px; padding: 5px 8px; }
+  .scope .ptabs.three .ptab { width: auto; padding: 5px 10px; font-size: 13px; }
+  .phone .scope h2 { width: 100%; }
+  .phone .scope .ptabs.three { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+  .phone .scope .ptabs:not(.three) { display: grid; grid-template-columns: repeat(7, 1fr); width: 100%; }
+  .phone .scope .ptabs .ptab { width: auto; }
+  .phone .scope #gov-btns { grid-template-columns: repeat(3, 1fr); }   /* word labels, not province codes */
+
+  /* Slim bar with the headline numbers, pinned once they scroll out of view */
+  .pin { position: absolute; left: 0; right: 0; top: 0; z-index: 15; background: rgba(255,255,255,.97); border-bottom: 1px solid var(--line); box-shadow: 0 2px 10px rgba(0,0,0,.07); display: none; }
+  html:not(.emb) .pin { position: fixed; }
+  .pin.show { display: block; }
+  .pin-in { max-width: 1320px; margin: 0 auto; padding: 7px 20px; display: flex; gap: 4px 18px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .pin-k { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; max-width: 100%; }
+  .pin-l { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
+  .pin-k b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pin-go { margin-left: auto; padding: 4px 10px; font-size: 12.5px; }
+  .phone .wrap { padding: 16px 16px 32px; }
+  /* Embedded in a Finances of the Nation page: the page supplies the logo, title and side margins */
+  .embedded .masthead { display: none; }
+  .embedded .wrap, .embedded.phone .wrap { padding: 4px 0 24px; }
+  .embedded .intro { margin-top: 0; }
+  .embedded .pin-in { padding-left: 0; padding-right: 0; }
+  .phone .dock-tabs button { padding: 6px 8px; font-size: 13px; }
+  .phone .pin-in { padding: 6px 12px; gap: 2px 12px; font-size: 12.5px; }
+  .phone .pin-l { max-width: 170px; }
+  .narrow .pin-k:nth-child(3) { display: none; }
+  .narrow .pin-l { max-width: 230px; }
+  .sidebar h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); margin: 18px 0 8px; font-weight: 650; }
+  .sidebar hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+  .sub { font-size: 12px; font-weight: 650; color: var(--muted); margin: 12px 0 4px; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.35; margin-top: 4px; }
+  .hint[hidden] { display: none; }
+
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 13.5px; }
+  .btn:hover { border-color: #c9ccd2; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #2f5b9c; }
+  .btn svg { width: 14px; height: 14px; }
+  .btn.full { width: 100%; justify-content: center; }
+  .btn:focus-visible, .tab:focus-visible, .ptab:focus-visible, .seg button:focus-visible, .irow:focus-visible, .chip:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  select { width: 100%; margin-top: 4px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 14px; }
+  select:disabled { color: var(--muted); background: var(--line-2); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pair label { font-size: 13px; font-weight: 600; }
+
+  /* ---------- Segmented controls and government buttons ---------- */
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .seg.three { grid-template-columns: 1fr 1fr 1fr; }
+  .seg button, .ptab { position: relative; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .seg button[aria-checked="true"], .seg button[aria-pressed="true"], .ptab[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .seg.quick { margin-top: 8px; }
+  .seg.quick button { font-size: 12.5px; font-weight: 600; }
+  .ptabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .ptab { font-size: 12.5px; padding: 5px 2px; }
+  .ptab .dot { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 2px; box-shadow: 0 0 0 1.5px #fff; }
+  .chosen { font-size: 12px; color: var(--ink-2); margin-top: 6px; line-height: 1.4; }
+
+  /* ---------- Item list ---------- */
+  .dd-row { display: flex; gap: 6px; }
+  .dd-btn { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 14px; text-align: left; cursor: pointer; }
+  .dd-btn:hover { border-color: #c9ccd2; }
+  .dd-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dd-btn svg { flex: none; width: 12px; height: 12px; transition: transform .15s; }
+  .dd-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .dd-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn.clear { padding: 6px 10px; font-size: 13px; }
+  .btn.clear[hidden] { display: none; }
+  .dd-panel { margin-top: 6px; }
+  .dd-panel[hidden] { display: none; }
+  .dd-tools { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .dd-tools button { border: 0; background: none; color: var(--accent); font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 2px 4px; }
+  #preset-wrap[hidden] { display: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+  .chips[hidden] { display: none; }
+  .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 2px 9px; font-size: 12px; cursor: pointer; color: var(--ink-2); }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .itemlist { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; max-height: 300px; overflow-y: auto; padding: 4px 0; }
+  .igroup { font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 8px 10px 3px; }
+  .irow { display: flex; align-items: flex-start; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 3px 10px; font-size: 13px; line-height: 1.3; cursor: pointer; }
+  .irow:hover { background: var(--accent-weak); }
+  .irow .box { flex: none; width: 13px; height: 13px; margin-top: 2px; border: 1.5px solid #9aa0a8; border-radius: 3px; position: relative; background: #fff; }
+  .single .irow .box { border-radius: 50%; }
+  .irow[aria-pressed="true"] .box { border-color: var(--sw, var(--accent)); background: var(--sw, var(--accent)); }
+  .irow[aria-pressed="true"] .box::after { content: ""; position: absolute; left: 3.5px; top: 0.5px; width: 3px; height: 7px; border: solid #fff; border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
+  .single .irow[aria-pressed="true"] .box::after { left: 2.5px; top: 2.5px; width: 5px; height: 5px; border: 0; border-radius: 50%; background: #fff; transform: none; }
+  .irow[aria-pressed="true"] { font-weight: 600; }
+  .irow.na { color: #a5aab2; }
+  .irow.na .box { border-color: #d3d6db; }
+  .irow:disabled { cursor: not-allowed; }
+  .irow:disabled:hover { background: none; }
+
+  /* ---------- Switches ---------- */
+  .switch { display: grid; grid-template-columns: 36px 1fr; gap: 2px 10px; align-items: start; margin: 8px 0; cursor: pointer; position: relative; }
+  .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .switch .track { grid-row: 1 / span 2; margin-top: 2px; width: 36px; height: 20px; border-radius: 10px; background: #c9ccd2; position: relative; transition: background .15s; }
+  .switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
+  .switch input:checked + .track { background: var(--accent); }
+  .switch input:checked + .track::after { transform: translateX(16px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .switch input:disabled + .track { opacity: .45; }
+  .switch .lbl { font-size: 13.5px; font-weight: 600; }
+  .switch .hint { margin-top: 0; }
+
+  /* ---------- Main ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .narrow .kpis { gap: 8px; margin-bottom: 12px; }
+  .narrow .kpi { padding: 9px 11px; }
+  .narrow .kpi .v { font-size: 19px; }
+  .narrow .kpi .d { font-size: 12px; line-height: 1.4; }
+  /* phones: one compact row per number; the details are in the chart notes and table */
+  .phone .kpis { grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .phone .kpi { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; border-radius: 0; padding: 7px 12px; }
+  .phone .kpi + .kpi { border-top: 1px solid var(--line-2); }
+  .phone .kpi .k { flex: 1; min-width: 0; line-height: 1.3; }
+  .phone .kpi .v { font-size: 16px; text-align: right; white-space: nowrap; }
+  .phone .kpi .d { display: none; }
+  .kpi { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; min-width: 0; }
+  .kpi .k { font-size: 12.5px; color: var(--muted); }
+  .kpi .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  .kpi .d { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 14px; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  /* fade at the edge when more tabs are off to the side */
+  .tabs.more-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+  .tabs.more-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); }
+  .tabs.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+  .tab { flex: none; white-space: nowrap; border: 0; background: none; padding: 9px 9px; font-size: 13.5px; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .phone .tab { padding: 8px 7px; font-size: 13px; }
+  .tab:hover { color: var(--ink); }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--fon-red); }
+  .panel[hidden] { display: none; }
+  .panel-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-bottom: 10px; font-size: 13.5px; }
+  .panel-ctl label.inline { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .panel-ctl select { width: auto; margin: 0; min-width: 230px; }
+  .panel-ctl .switch { margin: 0; grid-template-columns: 36px auto; }
+  .panel-ctl .seg { grid-template-columns: auto auto; }
+  .panel-ctl .seg button { padding: 5px 14px; }
+  .panel-ctl .for { color: var(--muted); font-size: 12.5px; }
+  .chart { width: 100%; min-height: 300px; }
+  .chart svg { display: block; width: 100%; height: auto; }
+  .panel-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+
+  /* ---------- Tables ---------- */
+  .tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); max-height: 640px; overflow-y: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 10px; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { position: sticky; top: 0; font-size: 12px; font-weight: 650; color: var(--ink-2); background: var(--panel); border-bottom: 1px solid var(--line); white-space: normal; vertical-align: bottom; min-width: 92px; }
+  thead th:first-child { min-width: 0; }
+  tbody tr + tr td { border-top: 1px solid var(--line-2); }
+  tbody tr.total td { border-top: 1px solid var(--line); font-weight: 650; background: #fbfbfc; }
+  td.neg { color: #9b2226; }
+  td.pos { color: #1f4e8c; }
+  td.na { color: var(--muted); }
+  .tbl-note { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.45; }
+  .tbl-note:empty { display: none; }
+  .chart + .tbl-note { max-width: 900px; }
+
+  /* ---------- Notes ---------- */
+  .notes { max-width: 900px; font-size: 14px; color: var(--ink-2); }
+  .notes h3 { font-size: 15px; color: var(--ink); margin: 22px 0 6px; font-weight: 650; }
+  .notes h3:first-child { margin-top: 4px; }
+  .notes p { margin: 0 0 10px; }
+  .notes ul { margin: 0 0 10px; padding-left: 20px; }
+  .notes li { margin: 0 0 4px; }
+  .formula { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin: 0 0 12px; font-size: 13.5px; }
+  .callout { background: #fff8ec; border: 1px solid #f1dfbf; border-radius: var(--radius); padding: 10px 14px; font-size: 13.5px; color: var(--ink-2); margin-bottom: 12px; }
+  .callout[hidden] { display: none; }
+
+  /* ---------- Footer ---------- */
+  .footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .footer svg { width: 18px; height: 18px; flex: none; }
+
+  /* ---------- Tooltip ---------- */
+  #tip { position: fixed; z-index: 10; pointer-events: none; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.12); padding: 8px 10px; font-size: 12.5px; min-width: 190px; max-width: 360px; opacity: 0; transition: opacity .08s; }
+  #tip.on { opacity: 1; }
+  #tip .t { font-weight: 650; margin-bottom: 4px; }
+  #tip .r { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
+  #tip .r span:first-child { color: var(--muted); display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  #tip .r.tot { border-top: 1px solid var(--line); margin-top: 3px; padding-top: 3px; font-weight: 650; }
+  #tip .r.tot span:first-child { color: var(--ink); }
+  #tip .n { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
+  #tip .sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex: none; }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 8px 14px; border-radius: 6px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; max-width: 90vw; text-align: center; }
+  .toast.on { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* tab row: arrow buttons for mouse users when tabs are off to the side (touch screens swipe instead) */
+.tabs-wrap{position:relative}
+.tab-arrow{display:none;position:absolute;top:0;z-index:2;width:30px;padding:0 0 2px;border:0;background:var(--surface);color:var(--ink-2);font-size:22px;line-height:1;cursor:pointer}
+.tab-arrow:hover{color:var(--accent)}
+.tab-arrow.l{left:0;box-shadow:8px 0 8px -6px rgba(0,0,0,.18)}
+.tab-arrow.r{right:0;box-shadow:-8px 0 8px -6px rgba(0,0,0,.18)}
+@media (hover:hover) and (pointer:fine){.tabs-wrap.more-l .tab-arrow.l,.tabs-wrap.more-r .tab-arrow.r{display:block}}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <a href="https://financesofthenation.ca/" target="_top"><img id="fon-logo" src="fon-logo.png" alt="Finances of the Nation"></a>
+    <h1>Quarterly Government Finances Explorer</h1>
+  </header>
+
+  <details class="intro" id="intro" open>
+    <summary>About this explorer and how to use it</summary>
+    <p>How much do Canada&rsquo;s governments collect and spend, and how is that changing? This tool follows the revenue, spending and budget balances of the federal, provincial and territorial, and local governments and the Canada and Quebec Pension Plans every quarter from <span class="q-first"></span> to <span class="q-last"></span>. It opens on total spending by each order of government as a share of the economy (GDP). It can also show dollars, inflation-adjusted dollars or dollars per person, by quarter, calendar year or fiscal year, and changes or growth from a year earlier.</p>
+    <p><b>To use it,</b> choose whether to compare <b>governments</b> (one item across several governments) or <b>items</b> (several items for one government), then pick from the sidebar. <b>Over time</b> follows the selection across the years, <b>Composition</b> breaks a total into its parts, and <b>Snapshot</b> compares one period with another. You can download every chart and table, as well as the full dataset. Definitions and sources are in the <a href="#notes" data-goto="notes">Notes</a>.</p>
+  </details>
+
+  <div class="layout">
+    <!-- ===================== Sidebar ===================== -->
+    <aside class="sidebar" aria-label="Explorer settings">
+      <div class="btn-row">
+        <button class="btn primary" id="reset" type="button">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4"/><path d="M2.5 2.5v3h3"/></svg>
+          Reset</button>
+        <button class="btn" id="share" type="button">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6.5 9.5l3-3"/><path d="M7 4.5l1.3-1.3a2.8 2.8 0 0 1 4 4L11 8.5"/><path d="M9 11.5l-1.3 1.3a2.8 2.8 0 0 1-4-4L5 7.5"/></svg>
+          Copy link to this view</button>
+      </div>
+      <div class="dock-head" id="dock-head"></div>
+
+      <div data-pane="show">
+      <h2 id="mode-head">Compare</h2>
+      <div class="seg" id="mode" role="radiogroup" aria-labelledby="mode-head">
+        <button type="button" role="radio" data-mode="gov">Governments</button>
+        <button type="button" role="radio" data-mode="item">Items</button>
+      </div>
+      <div class="hint" id="mode-hint"></div>
+
+      <div id="gov-box">
+      <h2 id="gov-head">Governments</h2>
+      <div class="ptabs" id="gov-btns" role="group" aria-labelledby="gov-head"></div>
+      <div class="chosen" id="gov-chosen"></div>
+      </div>
+
+      <h2 id="item-head">Item</h2>
+      <div class="dd-row">
+        <button class="dd-btn" id="item-btn" type="button" aria-expanded="false" aria-controls="item-panel"><span id="item-btn-label"></span><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></button>
+        <button class="btn clear" id="item-clear" type="button" title="Deselect all items">Clear</button>
+      </div>
+      <div class="dd-panel" id="item-panel" hidden>
+        <div class="itemlist" id="items" role="group" aria-labelledby="item-head"></div>
+        <div class="dd-tools"><span id="item-count"></span><button type="button" id="item-done">Done</button></div>
+      </div>
+      <div id="preset-wrap"><select id="preset" aria-label="Quick sets of items"></select></div>
+      <div class="chosen" id="item-chosen"></div>
+
+      <h2><label for="unit">Units</label></h2>
+      <select id="unit"></select>
+      <div class="hint" id="unit-hint"></div>
+
+      <h2><label for="show">Show</label></h2>
+      <select id="show"></select>
+
+      <h2 id="freq-head">Frequency</h2>
+      <div class="seg three" id="freq" role="radiogroup" aria-labelledby="freq-head">
+        <button type="button" role="radio" data-freq="q">Quarterly</button>
+        <button type="button" role="radio" data-freq="cy">Calendar year</button>
+        <button type="button" role="radio" data-freq="fy">Fiscal year</button>
+      </div>
+      <div class="hint" id="freq-hint"></div>
+      </div>
+
+      <div data-pane="years">
+      <hr class="pane-sep">
+      <h2 class="pane-title">Years</h2>
+      <div class="sub">Over time and composition</div>
+      <div class="pair">
+        <div><label for="from">From</label><select id="from"></select></div>
+        <div><label for="to">To</label><select id="to"></select></div>
+      </div>
+      <div class="seg three quick" role="group" aria-label="Quick year ranges">
+        <button type="button" data-range="all">All years</button>
+        <button type="button" data-range="2000">Since 2000</button>
+        <button type="button" data-range="10">Last 10 years</button>
+      </div>
+      <div class="sub">Snapshot and headline figures</div>
+      <div class="pair">
+        <div><label for="per">Period</label><select id="per"></select></div>
+        <div><label for="cmp">Compare with</label><select id="cmp"></select></div>
+      </div>
+      </div>
+
+      <div data-pane="opts">
+      <hr class="pane-sep">
+      <label class="switch"><input type="checkbox" id="ma"><span class="track"></span><span class="lbl">Four-quarter moving average</span><span class="hint" id="ma-hint">Smooths quarterly values by averaging each quarter with the three before it.</span></label>
+      <label class="switch"><input type="checkbox" id="ev"><span class="track"></span><span class="lbl">Shade recessions</span><span class="hint">Recessions as dated by the C.D. Howe Institute Business Cycle Council.</span></label>
+      </div>
+
+      <div data-pane="dl">
+      <hr class="pane-sep">
+      <button class="btn full" type="button" id="dl-all">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 2.5v8"/><path d="M4.5 7.5L8 11l3.5-3.5"/><path d="M2.5 13.5h11"/></svg>
+        Download full dataset (CSV)</button>
+      </div>
+    </aside>
+
+    <!-- ===================== Main ===================== -->
+    <main>
+      <div class="scope" id="scope"></div>
+      <div class="kpis" id="kpis" aria-live="polite">
+        <div class="kpi"><div class="k" id="kpi1-k">&nbsp;</div><div class="v" id="kpi1-v">&ndash;</div><div class="d" id="kpi1-d">&nbsp;</div></div>
+        <div class="kpi"><div class="k" id="kpi2-k">&nbsp;</div><div class="v" id="kpi2-v">&ndash;</div><div class="d" id="kpi2-d">&nbsp;</div></div>
+        <div class="kpi"><div class="k" id="kpi3-k">&nbsp;</div><div class="v" id="kpi3-v">&ndash;</div><div class="d" id="kpi3-d">&nbsp;</div></div>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="Views">
+        <button class="tab" role="tab" data-tab="time" aria-selected="true">Over time</button>
+        <button class="tab" role="tab" data-tab="comp" aria-selected="false">Composition</button>
+        <button class="tab" role="tab" data-tab="snap" aria-selected="false">Snapshot</button>
+        <button class="tab" role="tab" data-tab="ttime" aria-selected="false">Table: over time</button>
+        <button class="tab" role="tab" data-tab="tcomp" aria-selected="false">Table: composition</button>
+        <button class="tab" role="tab" data-tab="tsnap" aria-selected="false">Table: snapshot</button>
+        <button class="tab" role="tab" data-tab="notes" aria-selected="false">Notes</button>
+      </div>
+
+      <section class="panel" data-panel="time">
+        <div class="callout" id="time-callout" hidden></div>
+        <div class="chart" id="chart-time"></div>
+        <div class="tbl-note" id="time-note"></div>
+        <div class="panel-actions"><button class="btn" type="button" data-png="chart-time">Download PNG</button></div>
+      </section>
+      <section class="panel" data-panel="comp" hidden>
+        <div class="panel-ctl">
+          <label class="inline" for="bd">Break down <select id="bd"></select></label>
+          <label class="switch"><input type="checkbox" id="sh"><span class="track"></span><span class="lbl">Shares of the total</span></label>
+          <span class="for" id="comp-for"></span>
+        </div>
+        <div class="callout" id="comp-callout" hidden></div>
+        <div class="chart" id="chart-comp"></div>
+        <div class="tbl-note" id="comp-note"></div>
+        <div class="panel-actions"><button class="btn" type="button" data-png="chart-comp">Download PNG</button></div>
+      </section>
+      <section class="panel" data-panel="snap" hidden>
+        <div class="panel-ctl">
+          <div class="seg" id="sv" role="radiogroup" aria-label="Bars show">
+            <button type="button" role="radio" data-sv="lvl">Values in the period</button>
+            <button type="button" role="radio" data-sv="chg">Change since comparison</button>
+          </div>
+        </div>
+        <div class="callout" id="snap-callout" hidden></div>
+        <div class="chart" id="chart-snap"></div>
+        <div class="tbl-note" id="snap-note"></div>
+        <div class="panel-actions"><button class="btn" type="button" data-png="chart-snap">Download PNG</button></div>
+      </section>
+      <section class="panel" data-panel="ttime" hidden>
+        <div class="tbl-wrap"><table id="table-time"></table></div>
+        <div class="tbl-note" id="ttime-note"></div>
+        <div class="panel-actions"><button class="btn" type="button" data-csv="time">Download CSV</button></div>
+      </section>
+      <section class="panel" data-panel="tcomp" hidden>
+        <div class="tbl-wrap"><table id="table-comp"></table></div>
+        <div class="tbl-note" id="tcomp-note"></div>
+        <div class="panel-actions"><button class="btn" type="button" data-csv="comp">Download CSV</button></div>
+      </section>
+      <section class="panel" data-panel="tsnap" hidden>
+        <div class="tbl-wrap"><table id="table-snap"></table></div>
+        <div class="tbl-note" id="tsnap-note"></div>
+        <div class="panel-actions"><button class="btn" type="button" data-csv="snap">Download CSV</button></div>
+      </section>
+
+      <section class="panel notes" data-panel="notes" hidden>
+        <h3 id="n-about">What the data are</h3>
+        <p>The data are Statistics Canada&rsquo;s quarterly estimates of government revenue, expenditure and budget balances, from the Canadian System of Macroeconomic Accounts (table 36-10-0477-01). They cover every quarter from <span class="q-first"></span> to <span class="q-last"></span> for:</p>
+        <ul>
+          <li><b>Federal government</b></li>
+          <li><b>Provincial and territorial governments,</b> all thirteen combined</li>
+          <li><b>Local governments,</b> including municipalities and school boards</li>
+          <li><b>Canada Pension Plan</b> and <b>Quebec Pension Plan</b>, which are recorded separately from the governments that run them</li>
+          <li><b>All governments (consolidated):</b> every level together, with transfers between governments removed so that they aren&rsquo;t counted twice. This total is therefore smaller than the sum of the levels.</li>
+        </ul>
+        <p>Because the estimates follow national accounts concepts, they use the same definitions for every government. Their coverage, timing and treatment of some items differ from the budgets and public accounts that governments publish, so the totals will not match those documents exactly.</p>
+
+        <h3 id="n-saar">Annual rates, years and averages</h3>
+        <p>Quarterly values are <b>seasonally adjusted at annual rates</b>: each one is what the amount would be over a full year if that quarter&rsquo;s pace continued. A quarterly value can therefore be compared directly with an annual one, and the four quarters of a year average to that year&rsquo;s total.</p>
+        <ul>
+          <li><b>Calendar year</b> values average January to December; <b>fiscal year</b> values average April to March (2025/26 runs from April 2025 to March 2026). A year appears only once all four of its quarters are available.</li>
+          <li>The <b>four-quarter moving average</b> averages each quarter with the three before it.</li>
+          <li><b>Change from a year earlier</b> compares each quarter with the same quarter a year before, or each year with the year before. For shares of GDP, it is in percentage points. <b>Growth from a year earlier</b> is the percentage change. It is shown only when the earlier value is above zero.</li>
+        </ul>
+
+        <h3 id="n-units">Units</h3>
+        <ul>
+          <li><b>Per cent of GDP:</b> divided by Canada&rsquo;s nominal gross domestic product, also at annual rates. All governments are compared with the size of the whole Canadian economy.</li>
+          <li><b>Billions of dollars:</b> nominal values.</li>
+          <li><b>Billions of <span class="rb"></span> dollars:</b> deflated by Canada&rsquo;s consumer price index, with <span class="rb"></span> as the base.</li>
+          <li><b>Dollars per person:</b> divided by Canada&rsquo;s population.</li>
+          <li><b><span class="rb"></span> dollars per person:</b> per-person values deflated by the consumer price index.</li>
+        </ul>
+        <p>For a calendar or fiscal year, or a moving average, the shares of GDP and per-person values divide the average value by the average GDP or population over the same quarters.</p>
+
+        <h3 id="n-items">Items</h3>
+        <p>The items are grouped as totals, revenue and expenditure. The item list in the sidebar is indented where an item is part of the one above it, and greyed out where it isn&rsquo;t available for the government chosen. Not every item exists for every government. Federal transfers such as the Canada Health Transfer, for example, are federal only.</p>
+        <ul id="item-notes"></ul>
+        <p>Values of exactly zero are recorded as missing in the dataset, so they appear as gaps.</p>
+
+        <h3 id="n-comp">Composition</h3>
+        <p>The Composition view stacks the parts of a total. <b>Other</b> is the total less the parts shown: items that the dataset doesn&rsquo;t list separately.</p>
+        <ul id="bd-list"></ul>
+
+        <h3 id="n-sources">Sources</h3>
+        <ul>
+          <li><b>Revenue and expenditure:</b> Statistics Canada, table 36-10-0477-01, seasonally adjusted at annual rates. <b>Program spending</b> is calculated by Finances of the Nation as total expenditure less interest on debt.</li>
+          <li><b>GDP:</b> Statistics Canada, table 36-10-0104-01 (current prices, seasonally adjusted at annual rates).</li>
+          <li><b>Population:</b> Statistics Canada, table 17-10-0009-01.</li>
+          <li><b>Prices:</b> Statistics Canada, table 18-10-0004-01 (all-items consumer price index).</li>
+        </ul>
+
+        <h3 id="n-events">Shaded recessions</h3>
+        <p>Dated by the C.D. Howe Institute Business Cycle Council, to the nearest quarter:</p>
+        <ul id="event-list"></ul>
+
+        <h3 id="n-cite">How to cite</h3>
+        <p id="cite"></p>
+        <p><b>Questions or comments?</b> Please email Trevor Tombe (University of Calgary) at <span id="contact"></span>.</p>
+
+        <h3 id="n-licence">Licence</h3>
+        <p>This tool and its dataset are licensed under a <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0 International licence (CC BY 4.0)</a>. You may share and adapt them for any purpose, including commercially, as long as you give appropriate credit (see How to cite), link to the licence and say if you made changes. The underlying source data remain under the <a href="https://www.statcan.gc.ca/en/reference/licence" target="_blank" rel="noopener">Statistics Canada Open Licence</a>.</p>
+      </section>
+    </main>
+  </div>
+
+  <div class="footer">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.6 9.6a2.6 2.6 0 1 0 0 4.8M16.4 9.6a2.6 2.6 0 1 0 0 4.8" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="6.6" r="1.7" fill="currentColor"/><path d="M9.3 9.6h5.4v4.6h-1.5v4.4h-2.4v-4.4H9.3z" fill="currentColor"/></svg>
+    <span>&copy; <span id="lic-year"></span> Finances of the Nation. Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. You may share and adapt this material with attribution.</span>
+  </div>
+</div>
+<div class="pin" id="pin"><div class="pin-in" id="pin-in"></div></div>
+<div id="tip" role="tooltip"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="data.js"></script>
+<script src="model.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.QFS_DATA, M = window.QFSModel;
+
+  /* ======================================================================
+     Units and configuration (the calculations are in model.js)
+     ====================================================================== */
+  var RB = D.realBase;
+  var UNITS = [
+    { id: 'gdp',  label: 'Per cent of GDP',                axis: 'Per cent of GDP',                kind: 'pct', text: 'per cent of GDP', short: '% of GDP', col: 'percent_of_gdp' },
+    { id: 'nom',  label: 'Billions of dollars',            axis: 'Billions of dollars',            kind: 'bil', text: 'billions of dollars', short: '$B', col: 'billions_of_dollars' },
+    { id: 'real', label: 'Billions of ' + RB + ' dollars', axis: 'Billions of ' + RB + ' dollars', kind: 'bil', text: 'billions of ' + RB + ' dollars', short: RB + ' $B', col: 'billions_of_' + RB.replace(/\s+/g, '_').toLowerCase() + '_dollars' },
+    { id: 'pc',   label: 'Dollars per person',             axis: 'Dollars per person',             kind: 'dol', text: 'dollars per person', short: '$/person', col: 'dollars_per_person' },
+    { id: 'rpc',  label: RB + ' dollars per person',       axis: RB + ' dollars per person',       kind: 'dol', text: RB + ' dollars per person', short: RB + ' $/person', col: RB.replace(/\s+/g, '_').toLowerCase() + '_dollars_per_person' }
+  ];
+  var UNIT = {}; UNITS.forEach(function (u) { UNIT[u.id] = u; });
+  var SHOWS = [
+    { id: 'lvl', label: 'Values' },
+    { id: 'chg', label: 'Change from a year earlier' },
+    { id: 'pct', label: 'Growth from a year earlier (%)' }
+  ];
+  var FREQ = { q: 'Quarterly', cy: 'Calendar year', fy: 'Fiscal year' };
+
+  var COLORS = ['#396ab1', '#cc2529', '#da7c30', '#535154', '#6b4c9a', '#3e9651', '#922428', '#948b3d'];
+  var FILLS = ['#7b9fd4', '#f0b27a', '#9fcd7c', '#e58b8d', '#b79bd0', '#c9a18f', '#e0d66a', '#8fcbe0', '#eebbd7', '#cdbf8f', '#a9adb3'];
+  var C_OTHER = '#d5d8dc', C_BAR = '#7293cb', C_UP = '#396ab1', C_DOWN = '#d35e60', C_EVENT = '#f1f2f4';
+  var MAX_SERIES = COLORS.length;
+  var GOVS = D.govs, GOV = {}; GOVS.forEach(function (g) { GOV[g.id] = g; });
+  var ITEMS = D.items, ITEM = {}; ITEMS.forEach(function (it) { ITEM[it.id] = it; });
+  ITEMS.forEach(function (it) { var d = 0, p = it.parent; while (p && ITEM[p] && ITEM[p].group === it.group && d < 6) { d++; p = ITEM[p].parent; } it.depth = d; });
+  var BDS = (D.breakdowns || []).map(function (b) { return { id: b.id, label: b.label, parent: b.parent, children: String(b.children).split('.').filter(function (k) { return ITEM[k]; }) }; }).filter(function (b) { return ITEM[b.parent]; });
+  var BD = {}; BDS.forEach(function (b) { BD[b.id] = b; });
+  var PRESETS = (D.presets || []).map(function (p) { return { id: p.id, label: p.label, items: String(p.items).split('.').filter(function (k) { return ITEM[k]; }) }; });
+  var EVENTS = (D.events || []).map(function (e) { return { qa: +e.qa, qb: +e.qb, label: e.label, short: e.short || e.label }; });
+  var set = D.settings;
+  function has(g, k) { return M.has(D, g, k); }
+
+  var Q_LAST = D.nq - 1;
+  var DEFAULTS = {
+    mode: set.default_mode === 'item' ? 'item' : 'gov',
+    govs: String(set.default_govs || 'FED').split('.').filter(function (g) { return GOV[g]; }).slice(0, MAX_SERIES),
+    items: String(set.default_items || 'exp').split('.').filter(function (k) { return ITEM[k]; }).slice(0, MAX_SERIES),
+    unit: UNIT[set.default_unit] ? set.default_unit : 'gdp',
+    show: 'lvl', freq: FREQ[set.default_freq] ? set.default_freq : 'q', ma: 0,
+    from: +set.default_from || M.qYear(D, 0), to: M.qYear(D, Q_LAST),
+    per: null, cmp: null, ev: 1, bd: 'exp', sh: 0, sv: 'lvl'
+  };
+  if (!DEFAULTS.govs.length) DEFAULTS.govs = ['FED'];
+  if (!DEFAULTS.items.length) DEFAULTS.items = ['exp'];
+  DEFAULTS.from = Math.max(M.qYear(D, 0), Math.min(DEFAULTS.from, DEFAULTS.to));
+  setDefaultPeriods(DEFAULTS);
+
+  /* ======================================================================
+     State and helpers
+     ====================================================================== */
+  var S = clone(DEFAULTS), activeTab = 'time', slots = {};
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs, html) { var e = document.createElement(tag); for (var k in attrs || {}) e.setAttribute(k, attrs[k]); if (html !== undefined) e.innerHTML = html; return e; }
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  // Lower-case the first letter unless the label is a proper name (another word is capitalised: Old Age Security)
+  function lc(t) { var w = String(t).split(' '); if (w.slice(1).some(function (x) { return /^[A-Z]/.test(x); })) return t; return t.replace(/^([A-Z])(?![A-Z])/, function (c) { return c.toLowerCase(); }); }
+  function cap(t) { return t.replace(/^./, function (c) { return c.toUpperCase(); }); }
+  var nf = {};
+  function num(x, dp) { dp = dp || 0; nf[dp] = nf[dp] || new Intl.NumberFormat('en-CA', { minimumFractionDigits: dp, maximumFractionDigits: dp }); return nf[dp].format(x); }
+
+  // Periods at the current frequency
+  function PER(f) { return M.periods(D, f || S.freq); }
+  function pIndex(id, f) { var P = PER(f); for (var j = 0; j < P.length; j++) if (P[j].id === id) return j; return -1; }
+  function pLabel(id, f) { var j = pIndex(id, f); return j < 0 ? '' : PER(f)[j].label; }
+  function yearLabel(y, f) { return (f || S.freq) === 'fy' ? M.fyLabel(y) : String(y); }
+  function rangeIdx() { var P = PER(), out = []; for (var j = 0; j < P.length; j++) if (P[j].year >= S.from && P[j].year <= S.to) out.push(j); return out; }
+  function lastYear(f) { var P = PER(f); return P[P.length - 1].year; }
+  function firstYear(f) { return PER(f)[0].year; }
+  function setDefaultPeriods(st) {
+    var P = M.periods(D, st.freq), last = P[P.length - 1];
+    st.per = last.id;
+    var gap = +set.compare_gap || 5, target = st.freq === 'q' ? last.id - 4 * gap : last.id - gap;
+    st.cmp = pIndexFor(st.freq, target) >= 0 ? target : P[0].id;
+  }
+  function pIndexFor(f, id) { var P = M.periods(D, f); for (var j = 0; j < P.length; j++) if (P[j].id === id) return j; return -1; }
+  // Move a period id from one frequency to another (the period containing it, or the nearest available)
+  function convertPeriod(id, f0, f1) {
+    if (id === -1 || id === null) return id;
+    var q;   // a representative quarter index
+    if (f0 === 'q') q = id; else if (f0 === 'cy') q = M.qIndex(D, id, 4); else q = M.qIndex(D, id + 1, 1);
+    var P = M.periods(D, f1), best = null;
+    if (f1 === 'q') best = Math.max(0, Math.min(Q_LAST, q));
+    else {
+      var y = M.qYear(D, q), n = M.qNum(D, q), want = f1 === 'cy' ? y : (n === 1 ? y - 1 : y);
+      best = pIndexFor(f1, want) >= 0 ? want : (want > P[P.length - 1].id ? P[P.length - 1].id : P[0].id);
+    }
+    return best;
+  }
+
+  // The series on the time chart: one per government (one item), or one per item (one government)
+  function seriesList() {
+    if (S.mode === 'gov') { var k = S.items[0]; return S.govs.map(function (g) { return { key: g, g: g, k: k, name: GOV[g].name, short: GOV[g].short }; }); }
+    var g0 = S.govs[0]; return S.items.map(function (k) { return { key: k, g: g0, k: k, name: ITEM[k].label, short: ITEM[k].label }; });
+  }
+  function seriesTitle(sr) { return S.mode === 'gov' ? sr.name + ': ' + lc(ITEM[sr.k].label) : GOV[sr.g].name + ': ' + lc(sr.name); }
+  function opt() { return { show: S.show, ma: S.freq === 'q' && S.ma ? 1 : 0 }; }
+  function val(g, k, j, show, u) { var o = opt(); if (show) o.show = show; return M.get(D, g, k, u || S.unit, S.freq, j, o); }
+
+  // Formatting. kind: pct (% of GDP), bil ($ billions), dol ($), gr (growth %)
+  function kindNow(show) { return (show || S.show) === 'pct' ? 'gr' : UNIT[S.unit].kind; }
+  function dpFor(v, k) { var a = Math.abs(v); if (k === 'dol') return a < 10 && a > 0 ? 1 : 0; if (k === 'gr') return 1; return a < 1 && a > 0 ? (a < 0.1 ? 3 : 2) : 1; }
+  function fmtK(v, k, signed) {
+    if (v === null || v === undefined || isNaN(v)) return 'n/a';
+    var dp = dpFor(v, k);
+    if (Math.abs(v) < 0.5 * Math.pow(10, -dp)) v = 0;
+    var s = v < 0 ? '−' : signed && v > 0 ? '+' : '', a = num(Math.abs(v), dp);
+    return k === 'pct' || k === 'gr' ? s + a + '%' : k === 'bil' ? s + '$' + a + 'B' : s + '$' + a;
+  }
+  // A value as currently shown (levels, changes or growth)
+  function fmt(v, show) { show = show || S.show; return show === 'chg' ? fmtDelta(v, UNIT[S.unit].kind) : fmtK(v, kindNow(show)); }
+  // Difference between two values of kind k (percentage points for percentages)
+  function fmtDelta(d, k) {
+    if (d === null || d === undefined || isNaN(d)) return 'n/a';
+    if (k === 'pct' || k === 'gr') { var dp = Math.abs(d) < 1 && d !== 0 ? 2 : 1; if (Math.abs(d) < 0.5 * Math.pow(10, -dp)) return '0 pts'; return (d > 0 ? '+' : '−') + num(Math.abs(d), dp) + ' pts'; }
+    return fmtK(d, k, true);
+  }
+  function deltaKind() { return S.show === 'pct' ? 'gr' : UNIT[S.unit].kind; }
+  function fmtTick(v, step) {
+    var k = kindNow(), a = Math.abs(v), dp = step < 1 ? (step < 0.1 ? 2 : 1) : 0, s = v < 0 ? '−' : S.show !== 'lvl' && v > 0 ? '+' : '';
+    if (S.show === 'chg' && k === 'pct') return s + num(a, dp);
+    return k === 'pct' || k === 'gr' ? s + num(a, dp) + '%' : k === 'bil' ? s + '$' + num(a, dp) + 'B' : s + '$' + num(a, dp);
+  }
+  function unitText(show) {
+    show = show || S.show;
+    var u = UNIT[S.unit];
+    if (show === 'pct') return 'growth from a year earlier, per cent (' + u.text + ')';
+    if (show === 'chg') return 'change from a year earlier, ' + (u.kind === 'pct' ? 'percentage points of GDP' : u.text);
+    return u.text;
+  }
+  function axisTitle() {
+    var u = UNIT[S.unit];
+    if (S.show === 'pct') return 'Growth from a year earlier (%)';
+    if (S.show === 'chg') return 'Change from a year earlier' + (u.kind === 'pct' ? ' (pts of GDP)' : ' (' + u.short + ')');
+    return u.axis;
+  }
+  function freqText() { return S.freq === 'q' ? 'quarterly at annual rates' + (S.ma ? ', four-quarter moving average' : '') : S.freq === 'cy' ? 'calendar years' : 'fiscal years (April to March)'; }
+  function ordinal(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+
+  // Colour slots: a series keeps its colour while it stays selected
+  function syncSlots() {
+    var keys = seriesList().map(function (sr) { return sr.key; });
+    Object.keys(slots).forEach(function (k) { if (keys.indexOf(k) < 0) delete slots[k]; });
+    keys.forEach(function (k) {
+      if (slots[k] !== undefined) return;
+      var used = Object.keys(slots).map(function (q) { return slots[q]; });
+      for (var i = 0; i < COLORS.length; i++) if (used.indexOf(i) < 0) { slots[k] = i; break; }
+    });
+  }
+  function colorOf(key) { return COLORS[slots[key] || 0]; }
+
+  /* ======================================================================
+     Controls
+     ====================================================================== */
+  function buildControls() {
+    var gb = $('gov-btns');
+    GOVS.forEach(function (g) {
+      var b = el('button', { class: 'ptab', type: 'button', 'data-gov': g.id, title: g.name, 'aria-pressed': 'false' }, esc(g.short) + '<span class="dot" hidden></span>');
+      b.addEventListener('click', function () { clickGov(g.id); });
+      gb.appendChild(b);
+    });
+    var box = $('items'), lastGroup = null;
+    ITEMS.forEach(function (it) {
+      if (it.group !== lastGroup) { box.appendChild(el('div', { class: 'igroup' }, esc(it.group))); lastGroup = it.group; }
+      var b = el('button', { class: 'irow', type: 'button', 'data-item': it.id, 'aria-pressed': 'false', style: 'padding-left:' + (10 + 14 * it.depth) + 'px' },
+        '<span class="box"></span><span>' + esc(it.label) + '</span>');
+      if (it.note) b.title = it.note;
+      b.addEventListener('click', function () { clickItem(it.id); });
+      box.appendChild(b);
+    });
+    var psel = $('preset');
+    psel.appendChild(el('option', { value: '' }, 'Quick sets of items&hellip;'));
+    PRESETS.forEach(function (p) { psel.appendChild(el('option', { value: p.id }, esc(p.label))); });
+    psel.addEventListener('change', function () { var p = PRESETS.filter(function (x) { return x.id === psel.value; })[0]; psel.value = ''; if (p) applyPreset(p); });
+    $('item-btn').addEventListener('click', function () { openItems($('item-panel').hidden); });
+    $('item-done').addEventListener('click', function () { openItems(false); $('item-btn').focus(); });
+    $('item-clear').addEventListener('click', function () { if (!S.items.length) return; S.items = []; update(); toast('Items cleared. Choose one or more from the list.'); openItems(true); });
+    document.addEventListener('click', function (e) { if (!$('item-panel').hidden && !e.target.closest('#item-panel') && !e.target.closest('#item-btn') && !e.target.closest('#item-clear')) openItems(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('item-panel').hidden) { openItems(false); $('item-btn').focus(); } });
+    document.querySelectorAll('[data-mode]').forEach(function (b) { b.addEventListener('click', function () { setMode(b.getAttribute('data-mode')); }); });
+
+    var us = $('unit');
+    UNITS.forEach(function (u) { us.appendChild(el('option', { value: u.id }, esc(u.label))); });
+    us.addEventListener('change', function () { S.unit = us.value; update(); });
+    var ss = $('show');
+    SHOWS.forEach(function (o) { ss.appendChild(el('option', { value: o.id }, esc(o.label))); });
+    ss.addEventListener('change', function () { S.show = ss.value; update(); });
+    document.querySelectorAll('[data-freq]').forEach(function (b) { b.addEventListener('click', function () { setFreq(b.getAttribute('data-freq')); }); });
+
+    $('from').addEventListener('change', function () { S.from = +this.value; if (S.from > S.to) S.to = S.from; update(); });
+    $('to').addEventListener('change', function () { S.to = +this.value; if (S.to < S.from) S.from = S.to; update(); });
+    $('per').addEventListener('change', function () { S.per = +this.value; update(); });
+    $('cmp').addEventListener('change', function () { S.cmp = +this.value; update(); });
+    document.querySelectorAll('[data-range]').forEach(function (b) {
+      b.addEventListener('click', function () { var r = rangeFor(b.getAttribute('data-range')); S.from = r[0]; S.to = r[1]; update(); });
+    });
+    ['ev', 'ma', 'sh'].forEach(function (k) { $(k).addEventListener('change', function () { S[k] = this.checked ? 1 : 0; update(); }); });
+    $('bd').addEventListener('change', function () { S.bd = this.value; update(); });
+    document.querySelectorAll('[data-sv]').forEach(function (b) { b.addEventListener('click', function () { S.sv = b.getAttribute('data-sv'); update(); }); });
+    buildPeriodSelects();
+  }
+  function openItems(on) {
+    $('item-panel').hidden = !on; $('item-btn').setAttribute('aria-expanded', on ? 'true' : 'false');
+    if (on) { var L = $('items'), b = L.querySelector('[aria-pressed="true"]'); L.scrollTop = b ? Math.max(0, L.scrollTop + b.getBoundingClientRect().top - L.getBoundingClientRect().top - 60) : 0; }
+  }
+  function noItems() { return S.mode === 'item' && !S.items.length; }
+  function rangeFor(r) {
+    var a = firstYear(), b = lastYear();
+    if (r === '2000') return [Math.max(a, 2000), b];
+    if (r === '10') return [Math.max(a, b - 9), b];
+    return [a, b];
+  }
+  function buildPeriodSelects() {
+    var P = PER(), years = [];
+    P.forEach(function (p) { if (years.indexOf(p.year) < 0) years.push(p.year); });
+    ['from', 'to'].forEach(function (id) { var s = $(id); s.innerHTML = ''; years.slice().reverse().forEach(function (y) { s.appendChild(el('option', { value: y }, yearLabel(y))); }); });
+    var ps = $('per'), cs = $('cmp');
+    ps.innerHTML = ''; cs.innerHTML = '';
+    cs.appendChild(el('option', { value: -1 }, 'None'));
+    P.slice().reverse().forEach(function (p) { ps.appendChild(el('option', { value: p.id }, p.label)); cs.appendChild(el('option', { value: p.id }, p.label)); });
+  }
+  function setFreq(f) {
+    if (f === S.freq) return;
+    var f0 = S.freq;
+    S.per = convertPeriod(S.per, f0, f); S.cmp = convertPeriod(S.cmp, f0, f); S.freq = f;
+    var a = firstYear(), b = lastYear();
+    S.from = Math.max(a, Math.min(S.from, b)); S.to = Math.max(S.from, Math.min(S.to, b));
+    buildPeriodSelects(); update();
+  }
+  function setMode(m) {
+    if (m === S.mode) return;
+    S.mode = m;
+    if (m === 'gov' && !S.items.length) S.items = DEFAULTS.items.slice(0, 1);
+    if (m === 'item') {
+      var g = S.govs[0];
+      S.items = S.items.filter(function (k) { return has(g, k); });
+      if (!S.items.length) S.items = ['exp', 'rev'].filter(function (k) { return has(g, k); }).slice(0, 1);
+      if (!S.items.length) S.items = ITEMS.filter(function (it) { return has(g, it.id); }).map(function (it) { return it.id; }).slice(0, 1);
+    }
+    update();
+  }
+  function moveFront(arr, x) { var i = arr.indexOf(x); if (i >= 0) arr.splice(i, 1); arr.unshift(x); }
+  function clickGov(id) {
+    if (S.mode === 'gov') {
+      var i = S.govs.indexOf(id);
+      if (i >= 0) { if (S.govs.length === 1) { toast('Keep at least one government selected'); return; } S.govs.splice(i, 1); }
+      else { if (S.govs.length >= MAX_SERIES) { toast('Up to ' + MAX_SERIES + ' governments at a time'); return; } S.govs.push(id); }
+    } else {
+      moveFront(S.govs, id);
+      var keep = S.items.filter(function (k) { return has(id, k); });
+      if (keep.length < S.items.length) {
+        var dropped = S.items.filter(function (k) { return !has(id, k); }).map(function (k) { return ITEM[k].label; });
+        if (!keep.length && S.items.length) keep = ['exp', 'rev'].filter(function (k) { return has(id, k); }).slice(0, 1);
+        toast('Not available for ' + GOV[id].name + ': ' + dropped.join(', '));
+      }
+      S.items = keep;
+    }
+    update();
+  }
+  function clickItem(k) {
+    if (S.mode === 'gov') {
+      moveFront(S.items, k);
+      openItems(false);
+      var avail = S.govs.filter(function (g) { return has(g, k); });
+      if (!avail.length) {
+        var all = GOVS.filter(function (g) { return has(g.id, k); }).map(function (g) { return g.id; });
+        if (all.length) { S.govs = all.slice(0, MAX_SERIES); toast('Showing the governments that report ' + lc(ITEM[k].label)); }
+      }
+    } else {
+      if (!has(S.govs[0], k)) return;
+      var i = S.items.indexOf(k);
+      if (i >= 0) S.items.splice(i, 1);
+      else { if (S.items.length >= MAX_SERIES) { toast('Up to ' + MAX_SERIES + ' items at a time'); return; } S.items.push(k); }
+    }
+    update();
+  }
+  function applyPreset(p) {
+    var g = S.govs[0], ks = p.items.filter(function (k) { return has(g, k); });
+    if (!ks.length) { var alt = GOVS.filter(function (q) { return p.items.some(function (k) { return has(q.id, k); }); })[0]; if (!alt) return; moveFront(S.govs, alt.id); g = alt.id; ks = p.items.filter(function (k) { return has(g, k); }); toast('Showing ' + GOV[g].name); }
+    S.items = ks.slice(0, MAX_SERIES); update();
+  }
+
+  function syncControls() {
+    document.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-checked', b.getAttribute('data-mode') === S.mode ? 'true' : 'false'); });
+    $('mode-hint').textContent = S.mode === 'gov' ? 'One item for up to ' + MAX_SERIES + ' governments.' : 'Up to ' + MAX_SERIES + ' items for one government.';
+    var multiG = S.mode === 'gov';
+    document.querySelectorAll('[data-gov]').forEach(function (b) {
+      var id = b.getAttribute('data-gov'), on = multiG ? S.govs.indexOf(id) >= 0 : S.govs[0] === id;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      var dot = b.querySelector('.dot');
+      dot.hidden = !(on && multiG && S.govs.length > 1);
+      if (!dot.hidden) dot.style.background = colorOf(id);
+    });
+    $('gov-head').textContent = multiG ? 'Governments' : 'Government';
+    $('gov-chosen').textContent = multiG ? 'Showing ' + S.govs.map(function (g) { return GOV[g].name; }).join(', ') + '.' : 'Showing ' + GOV[S.govs[0]].name + '.';
+
+    $('item-head').textContent = multiG ? 'Item' : 'Items';
+    $('items').classList.toggle('single', multiG);
+    $('preset-wrap').hidden = multiG;
+    $('item-clear').hidden = multiG;
+    $('item-clear').disabled = !S.items.length;
+    $('item-btn-label').textContent = multiG ? ITEM[S.items[0]].label : !S.items.length ? 'Choose items' : S.items.length === 1 ? ITEM[S.items[0]].label : S.items.length + ' items selected';
+    $('item-count').textContent = multiG ? 'Choose one item.' : S.items.length + ' of up to ' + MAX_SERIES + ' selected.';
+    var gsel = multiG ? S.govs : [S.govs[0]];
+    document.querySelectorAll('[data-item]').forEach(function (b) {
+      var k = b.getAttribute('data-item'), on = multiG ? S.items[0] === k : S.items.indexOf(k) >= 0;
+      var avail = gsel.some(function (g) { return has(g, k); });
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.classList.toggle('na', !avail);
+      b.disabled = !multiG && !avail;
+      b.style.setProperty('--sw', !multiG && on && S.items.length > 1 ? colorOf(k) : '');
+      if (!avail) b.title = 'Not available for ' + (multiG ? 'the governments selected' : GOV[S.govs[0]].name) + (multiG ? '. Click to show the governments that report it.' : '');
+      else b.title = ITEM[k].note || '';
+    });
+    var it0 = ITEM[S.items[0]];
+    $('item-chosen').textContent = multiG ? (it0.note || '') : S.items.length ? 'Showing ' + S.items.map(function (k) { return ITEM[k].label; }).join(', ') + '.' : 'No items selected. Open the list above to choose some.';
+    $('item-chosen').hidden = !$('item-chosen').textContent;
+
+    $('unit').value = S.unit; $('show').value = S.show;
+    var uh = { gdp: 'All governments are compared with Canada\'s GDP.', real: 'Deflated by the consumer price index (' + RB + ' = base).', rpc: 'Deflated by the consumer price index (' + RB + ' = base).', pc: 'Divided by Canada\'s population.' };
+    $('unit-hint').textContent = uh[S.unit] || ''; $('unit-hint').hidden = !uh[S.unit];
+    document.querySelectorAll('[data-freq]').forEach(function (b) { b.setAttribute('aria-checked', b.getAttribute('data-freq') === S.freq ? 'true' : 'false'); });
+    $('freq-hint').textContent = S.freq === 'q' ? 'Quarterly values are at annual rates, so they compare directly with yearly ones.' : S.freq === 'cy' ? 'Averages of the four quarters of each year, January to December.' : 'Averages of the four quarters from April to March.';
+    $('from').value = S.from; $('to').value = S.to; $('per').value = S.per; $('cmp').value = S.cmp;
+    document.querySelectorAll('[data-range]').forEach(function (b) { var r = rangeFor(b.getAttribute('data-range')); b.setAttribute('aria-pressed', S.from === r[0] && S.to === r[1] ? 'true' : 'false'); });
+    $('ev').checked = !!S.ev; $('sh').checked = !!S.sh;
+    $('ma').checked = !!S.ma && S.freq === 'q'; $('ma').disabled = S.freq !== 'q';
+    $('ma-hint').textContent = S.freq === 'q' ? 'Smooths quarterly values by averaging each quarter with the three before it.' : 'For quarterly values only.';
+    document.querySelectorAll('[data-sv]').forEach(function (b) { b.setAttribute('aria-checked', b.getAttribute('data-sv') === S.sv ? 'true' : 'false'); });
+  }
+
+  /* ======================================================================
+     Update cycle and headline cards
+     ====================================================================== */
+  function update() {
+    layout();
+    syncSlots(); syncControls(); renderKPIs(); renderActive(); writeHash();
+    buildDock(); postHeight(); placeFloat();
+  }
+
+  function renderKPIs() {
+    if (noItems()) { ['kpi1', 'kpi2', 'kpi3'].forEach(function (k, i) { $(k + '-k').textContent = i ? '\u00a0' : GOV[S.govs[0]].name; $(k + '-v').textContent = '\u2013'; $(k + '-d').textContent = i ? '\u00a0' : 'Choose one or more items in the sidebar.'; }); return; }
+    var sr = seriesList()[0], j = pIndex(S.per), jc = S.cmp >= 0 ? pIndex(S.cmp) : -1;
+    var v = val(sr.g, sr.k, j), lab = pLabel(S.per);
+    $('kpi1-k').textContent = seriesTitle(sr) + ', ' + lab;
+    $('kpi1-v').textContent = fmt(v);
+    var d1 = cap(unitText()) + '.';
+    if (jc >= 0 && jc !== j) { var b = val(sr.g, sr.k, jc); if (v !== null && b !== null) d1 += ' ' + fmtDelta(v - b, deltaKind()) + ' since ' + pLabel(S.cmp) + '.'; }
+    if (v === null) d1 = 'No data for ' + lab + '.';
+    $('kpi1-d').textContent = d1;
+
+    var idx = rangeIdx(), P = PER(), hi = null, lo = null, sum = 0, n = 0;
+    idx.forEach(function (jj) { var x = val(sr.g, sr.k, jj); if (x === null) return; if (!hi || x > hi.v) hi = { j: jj, v: x }; if (!lo || x < lo.v) lo = { j: jj, v: x }; sum += x; n++; });
+    var rng = yearLabel(S.from) + ' to ' + yearLabel(S.to);
+    $('kpi2-k').textContent = 'Highest, ' + rng;
+    $('kpi2-v').textContent = hi ? fmt(hi.v) + ' in ' + P[hi.j].label : 'n/a';
+    $('kpi2-d').textContent = lo ? 'Lowest: ' + fmt(lo.v) + ' in ' + P[lo.j].label + '.' : 'No data in this range.';
+    $('kpi3-k').textContent = 'Average, ' + rng;
+    if (!n) { $('kpi3-v').textContent = 'n/a'; $('kpi3-d').textContent = 'No data in this range.'; return; }
+    var avg = sum / n;
+    $('kpi3-v').textContent = fmt(avg);
+    if (v === null) { $('kpi3-d').textContent = 'Over ' + num(n) + ' ' + (S.freq === 'q' ? 'quarters' : 'years') + '.'; return; }
+    var diff = v - avg, rel = S.show === 'lvl' && UNIT[S.unit].kind !== 'pct' && avg > 0 ? ' (' + num(Math.abs(diff / avg * 100), 0) + '%)' : '';
+    $('kpi3-d').textContent = lab + ' is ' + fmtDelta(Math.abs(diff), deltaKind()).replace(/^[+−]/, '') + rel + (diff >= 0 ? ' above' : ' below') + ' the average.';
+  }
+
+  var EMPTY = { time: ['chart-time', 'time-callout', 'time-note'], snap: ['chart-snap', 'snap-callout', 'snap-note'], ttime: ['table-time', null, 'ttime-note'], tsnap: ['table-snap', null, 'tsnap-note'] };
+  function renderActive() {
+    if (noItems() && EMPTY[activeTab]) {
+      var e = EMPTY[activeTab], msg = 'No items selected. Choose one or more items for ' + esc(GOV[S.govs[0]].name) + ' in the sidebar, or pick a quick set.';
+      $(e[0]).innerHTML = ''; $(e[2]).innerHTML = '';
+      if (e[1]) setCallout(e[1], msg); else $(e[2]).innerHTML = msg;
+      return;
+    }
+    if (activeTab === 'time') chartTime();
+    else if (activeTab === 'comp') chartComp();
+    else if (activeTab === 'snap') chartSnap();
+    else if (activeTab === 'ttime') tableTime();
+    else if (activeTab === 'tcomp') tableComp();
+    else if (activeTab === 'tsnap') tableSnap();
+  }
+  function setCallout(id, html) { var co = $(id); co.hidden = !html; co.innerHTML = html || ''; }
+
+  /* ======================================================================
+     Charts (hand-built SVG)
+     ====================================================================== */
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var FONT = '-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif';
+  var measureCtx = document.createElement('canvas').getContext('2d');
+  function textWidth(t, size, weight) { measureCtx.font = (weight || 400) + ' ' + size + 'px ' + FONT; return measureCtx.measureText(t).width; }
+  function wrap(t, size, weight, maxW) {
+    var words = String(t).split(' '), lines = [], line = '';
+    words.forEach(function (w) { var test = line ? line + ' ' + w : w; if (textWidth(test, size, weight) > maxW && line) { lines.push(line); line = w; } else line = test; });
+    if (line) lines.push(line);
+    return lines;
+  }
+  function s(tag, attrs, parent, text) {
+    var e = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function niceTicks(lo, hi, n) {
+    if (hi <= lo) hi = lo + 1;
+    var raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
+    var step = (r <= 1 ? 1 : r <= 2 ? 2 : r <= 2.5 ? 2.5 : r <= 5 ? 5 : 10) * mag;
+    var t = [], a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step;
+    for (var v = a; v <= b + step / 2; v += step) t.push(Math.round(v / step) * step);
+    return { ticks: t, step: step };
+  }
+
+  // Shared frame: wrapped title and subtitle, legend rows. Returns the y where the plot can start.
+  function frame(svg, W, narrow, pad, spec) {
+    var titleSize = narrow ? 15 : 17, subSize = narrow ? 12 : 13;
+    var titleLines = wrap(spec.title, titleSize, 700, W - 2 * pad), subLines = wrap(spec.subtitle, subSize, 400, W - 2 * pad);
+    var y = pad + titleSize;
+    titleLines.forEach(function (l, k) { s('text', { x: pad, y: y + k * titleSize * 1.25, 'font-size': titleSize, 'font-weight': 700, fill: '#1f2328' }, svg, l); });
+    y += (titleLines.length - 1) * titleSize * 1.25 + subSize * 1.5;
+    subLines.forEach(function (l, k) { s('text', { x: pad, y: y + k * subSize * 1.35, 'font-size': subSize, fill: '#5b616b' }, svg, l); });
+    y += (subLines.length - 1) * subSize * 1.35 + 10;
+    var items = spec.legend || [];
+    if (items.length) {
+      var lx = pad; y += 12;
+      items.forEach(function (it) {
+        var w = 18 + textWidth(it.name, 12.5) + 20;
+        if (lx > pad && lx + w - 20 > W - pad) { lx = pad; y += 20; }
+        if (it.kind === 'tick') s('rect', { x: lx - 1, y: y - 4, width: 14, height: 2.5, fill: '#1f2328' }, svg);
+        else if (it.kind === 'line') s('line', { x1: lx - 1, x2: lx + 13, y1: y - 3, y2: y - 3, stroke: it.color || '#1f2328', 'stroke-width': 2.5 }, svg);
+        else s('rect', { x: lx, y: y - 9, width: 12, height: 12, rx: 2, fill: it.color }, svg);
+        s('text', { x: lx + 18, y: y + 1, 'font-size': 12.5, fill: '#1f2328' }, svg, it.name);
+        lx += w;
+      });
+    }
+    return y + 6;
+  }
+  // Footer: logo at bottom left; source and licence at bottom right on two lines. Returns the footer's height.
+  function footer(svg, W, narrow, pad, fy0) {
+    var logo = $('fon-logo'), lh = narrow ? 18 : 22, lw = lh * 1109 / 140;
+    if (logo && logo.src) s('image', { href: logo.src, x: pad, y: fy0, width: lw, height: lh }, svg);
+    var lines = ['Source: Statistics Canada (table 36-10-0477-01); FON calculations.',
+                 'See ' + set.tool_url.replace(/^https?:\/\//, '').replace(/\/$/, '') + ' for details. CC BY 4.0'];
+    var fs = narrow ? 10.5 : 11, tw = Math.max.apply(null, lines.map(function (l) { return textWidth(l, fs); }));
+    if (!narrow && W - pad - tw >= pad + lw + 16) {
+      lines.forEach(function (l, k) { s('text', { x: W - pad, y: fy0 + 8 + k * 14, 'text-anchor': 'end', 'font-size': fs, fill: '#6b717b' }, svg, l); });
+      return 32;
+    }
+    var out = [];
+    lines.forEach(function (l) { out = out.concat(wrap(l, fs, 400, W - 2 * pad)); });
+    out.forEach(function (l, k) { s('text', { x: pad, y: fy0 + lh + 16 + k * 14, 'font-size': fs, fill: '#6b717b' }, svg, l); });
+    return lh + 16 + (out.length - 1) * 14 + 10;
+  }
+  function emptyNote(svg, x, y, msg) { s('text', { x: x, y: y, 'text-anchor': 'middle', 'font-size': 14, fill: '#6b717b' }, svg, msg); }
+  function newSvg(host, title, subtitle) {
+    var W = Math.max(300, Math.round(host.clientWidth || 800)), narrow = W < 560, pad = narrow ? 10 : 16;
+    var svg = s('svg', { 'font-family': FONT, role: 'img', 'aria-label': title + '. ' + subtitle });
+    s('rect', { x: 0, y: 0, width: W, height: 10, fill: '#ffffff', 'data-bg': 1 }, svg);
+    return { svg: svg, W: W, narrow: narrow, pad: pad };
+  }
+  function finish(c, bottom, xAxisH) {
+    var fh = footer(c.svg, c.W, c.narrow, c.pad, bottom + xAxisH + 12);
+    var H = Math.round(bottom + xAxisH + 12 + fh + 12);
+    c.svg.setAttribute('viewBox', '0 0 ' + c.W + ' ' + H); c.svg.setAttribute('width', c.W); c.svg.setAttribute('height', H);
+    c.svg.querySelector('[data-bg]').setAttribute('height', H);
+  }
+  function yAxis(c, ticks, Y, left, right, step, top, H0, title, tickFn) {
+    ticks.forEach(function (t) {
+      s('line', { x1: left, x2: c.W - right, y1: Y(t), y2: Y(t), stroke: t === 0 ? '#1f2328' : '#e6e8eb', 'stroke-width': t === 0 ? 1.5 : 1 }, c.svg);
+      s('text', { x: left - 8, y: Y(t) + 4, 'text-anchor': 'end', 'font-size': c.narrow ? 10.5 : 12, fill: '#5b616b' }, c.svg, (tickFn || fmtTick)(t, step));
+    });
+    s('text', { transform: 'translate(' + (c.pad + 4) + ',' + (top + H0 / 2) + ') rotate(-90)', 'text-anchor': 'middle', 'font-size': 12, fill: '#5b616b', 'dominant-baseline': 'hanging' }, c.svg, title || axisTitle());
+  }
+  // Year labels along the x axis (one tick per year, spaced so labels don't collide)
+  function xAxisPeriods(c, idx, X, bottom, plotW) {
+    var P = PER(), y0 = P[idx[0]].year, y1 = P[idx[idx.length - 1]].year, span = Math.max(1, y1 - y0);
+    var lw = textWidth(S.freq === 'fy' ? '1999/00' : '1999', c.narrow ? 11 : 12.5, 700) + 14;
+    var maxT = Math.max(2, Math.floor(plotW / lw));
+    var step = [1, 2, 5, 10, 20, 25, 50].filter(function (k) { return span / k <= maxT; })[0] || 50;
+    idx.forEach(function (j) {
+      var p = P[j];
+      if (S.freq === 'q' && M.qNum(D, p.qs[0]) !== 1 && idx.length > 1) return;
+      if (p.year % step !== 0 && idx.length > 1) return;
+      s('line', { x1: X(j), x2: X(j), y1: bottom, y2: bottom + 5, stroke: '#c9ccd2' }, c.svg);
+      s('text', { x: X(j), y: bottom + 19, 'text-anchor': 'middle', 'font-size': c.narrow ? 11 : 12.5, 'font-weight': 700, fill: '#1f2328' }, c.svg, yearLabel(p.year));
+    });
+    if (idx.length === 1 || (S.freq === 'q' && idx.length < 4)) {
+      idx.forEach(function (j) { s('text', { x: X(j), y: bottom + 19, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#1f2328' }, c.svg, P[j].label); });
+    }
+  }
+  // Period indices (within idx) that overlap each recession
+  function eventSpans(idx) {
+    var P = PER(), out = [];
+    EVENTS.forEach(function (e) {
+      var a = null, b = null;
+      idx.forEach(function (j) { var q = P[j].qs; if (q[q.length - 1] >= e.qa && q[0] <= e.qb) { if (a === null) a = j; b = j; } });
+      if (a !== null) out.push({ a: a, b: b, e: e });
+    });
+    return out;
+  }
+  function drawEvents(c, idx, X, top, bottom) {
+    if (!S.ev || idx.length < 2) return [];
+    var half = (X(idx[1]) - X(idx[0])) / 2, shown = [], lastRight = -Infinity, xl = X(idx[0]), xr = X(idx[idx.length - 1]);
+    eventSpans(idx).forEach(function (sp) {
+      var x0 = Math.max(xl, X(sp.a) - half), x1 = Math.min(xr, X(sp.b) + half);
+      s('rect', { x: x0, y: top, width: Math.max(1.5, x1 - x0), height: bottom - top, fill: C_EVENT }, c.svg);
+      var mid = (x0 + x1) / 2, room = x1 - x0 + 80, lab = '';
+      [sp.e.label, sp.e.short].some(function (t) {
+        var w = textWidth(t, 10.5);
+        if (w + 4 <= room && mid - w / 2 >= Math.max(lastRight + 6, xl) && mid + w / 2 <= xr) { lab = t; lastRight = mid + w / 2; return true; }
+        return false;
+      });
+      if (lab) shown.push({ x: mid, y: top + 12, t: lab });
+    });
+    return shown;
+  }
+  function drawEventLabels(c, labs) {
+    labs.forEach(function (L) { s('text', { x: L.x, y: L.y, 'text-anchor': 'middle', 'font-size': 10.5, fill: '#4a5059', stroke: '#fff', 'stroke-width': 3, 'stroke-linejoin': 'round', 'paint-order': 'stroke' }, c.svg, L.t); });
+  }
+  function eventAt(j) { var q = PER()[j].qs; for (var i = 0; i < EVENTS.length; i++) if (q[q.length - 1] >= EVENTS[i].qa && q[0] <= EVENTS[i].qb) return EVENTS[i]; return null; }
+  function hoverGuide(c, svg, idx, left, plotW, top, H0, xAxisH, onMove, onLeave) {
+    var hit = s('rect', { x: left, y: top, width: plotW, height: H0 + xAxisH, fill: 'transparent', 'data-hit': 1 }, svg);
+    function move(ev) {
+      var r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * c.W / r.width;
+      var i = idx.length === 1 ? 0 : Math.round((sx - left) / plotW * (idx.length - 1));
+      onMove(ev, Math.max(0, Math.min(idx.length - 1, i)));
+    }
+    hit.addEventListener('mousemove', move);
+    hit.addEventListener('mouseleave', function () { onLeave(); hideTip(); });
+    hit.addEventListener('touchstart', function (e) { move(e.touches[0]); }, { passive: true });
+    hit.addEventListener('touchmove', function (e) { move(e.touches[0]); }, { passive: true });
+  }
+  function eventNote(j) { var e = S.ev ? eventAt(j) : null; return e ? '<div class="n">' + esc(e.label) + '</div>' : ''; }
+  function pathFor(vals, X, Y, idx) {
+    var d = '', run = 0, dots = [];
+    vals.forEach(function (v, i) {
+      if (v === null) { if (run === 1) dots.push(i - 1); run = 0; return; }
+      d += (run ? 'L' : 'M') + X(idx[i]).toFixed(1) + ',' + Y(v).toFixed(1); run++;
+    });
+    if (run === 1) dots.push(vals.length - 1);
+    return { d: d, dots: dots };
+  }
+
+  /* ---------------------------- Line chart: over time ---------------------------- */
+  function chartTime() {
+    var host = $('chart-time'), idx = rangeIdx(), P = PER();
+    var ser = seriesList().map(function (sr) { sr.color = colorOf(sr.key); sr.values = idx.map(function (j) { return val(sr.g, sr.k, j); }); return sr; });
+    var all = []; ser.forEach(function (sr) { sr.values.forEach(function (v) { if (v !== null) all.push(v); }); });
+
+    var what = S.mode === 'gov' ? ITEM[S.items[0]].label + (ser.length > 1 ? ', by government' : ': ' + ser[0].name) : GOV[S.govs[0]].name + (ser.length > 1 ? '' : ': ' + lc(ser[0].name));
+    var title = (S.show === 'pct' ? 'Growth in ' + lc(what) : S.show === 'chg' ? 'Change in ' + lc(what) : what);
+    var subtitle = cap(unitText()) + ', ' + freqText() + ', ' + (idx.length ? P[idx[0]].label + ' to ' + P[idx[idx.length - 1]].label : '') + '.';
+    var c = newSvg(host, title, subtitle), svg = c.svg, W = c.W, narrow = c.narrow, pad = c.pad;
+    var legend = ser.length > 1 ? ser.map(function (x) { return { name: x.name, color: x.color }; }) : [];
+    var header = frame(svg, W, narrow, pad, { title: title, subtitle: subtitle, legend: legend });
+
+    var top = header + 12, H0 = plotH(380), xAxisH = 30;
+    var nt = niceTicks(Math.min(0, Math.min.apply(null, all.length ? all : [0])), Math.max(0, Math.max.apply(null, all.length ? all : [1])), 5);
+    var ticks = nt.ticks, d0 = ticks[0], d1 = ticks[ticks.length - 1];
+    var tickW = Math.max.apply(null, ticks.map(function (t) { return textWidth(fmtTick(t, nt.step), narrow ? 10.5 : 12); }));
+    var left = pad + 18 + tickW + 10;
+    var endLabels = !narrow && ser.length > 1;
+    var right = endLabels ? Math.min(190, Math.max.apply(null, ser.map(function (x) { return textWidth(x.short, 12); })) + 22) : pad + 6;
+    var plotW = W - left - right, bottom = top + H0;
+    var j0 = idx[0], j1 = idx[idx.length - 1];
+    function X(j) { return idx.length === 1 ? left + plotW / 2 : left + (j - j0) / (j1 - j0) * plotW; }
+    function Y(v) { return bottom - (v - d0) / (d1 - d0) * H0; }
+
+    var evLabs = idx.length ? drawEvents(c, idx, X, top, bottom) : [];
+    yAxis(c, ticks, Y, left, right, nt.step, top, H0);
+    if (idx.length) xAxisPeriods(c, idx, X, bottom, plotW);
+
+    var g = s('g', {}, svg);
+    ser.forEach(function (sr) {
+      var pf = pathFor(sr.values, X, Y, idx);
+      pf.dots.forEach(function (i) { s('circle', { cx: X(idx[i]), cy: Y(sr.values[i]), r: 2.5, fill: sr.color }, g); });
+      if (pf.d) s('path', { d: pf.d, fill: 'none', stroke: sr.color, 'stroke-width': S.freq === 'q' && idx.length > 120 ? 1.6 : 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, g);
+    });
+    drawEventLabels(c, evLabs);
+    if (!all.length) emptyNote(svg, left + plotW / 2, top + H0 / 2, 'No data for this selection');
+
+    if (endLabels) {
+      var labs = [];
+      ser.forEach(function (sr) { for (var i = sr.values.length - 1; i >= 0; i--) if (sr.values[i] !== null) { labs.push({ sr: sr, y: Y(sr.values[i]) }); break; } });
+      labs.sort(function (a, b) { return a.y - b.y; });
+      for (var k = 1; k < labs.length; k++) if (labs[k].y - labs[k - 1].y < 14) labs[k].y = labs[k - 1].y + 14;
+      for (k = labs.length - 1; k >= 0; k--) {
+        if (labs[k].y > bottom + 4) labs[k].y = bottom + 4;
+        if (k < labs.length - 1 && labs[k + 1].y - labs[k].y < 14) labs[k].y = labs[k + 1].y - 14;
+      }
+      labs.forEach(function (L) {
+        var lx = left + plotW + 8, t = L.sr.short;
+        while (textWidth(t, 12) > right - 22 && t.length > 4) t = t.slice(0, -2);
+        if (t !== L.sr.short) t = t.replace(/\s*\S?$/, '') + '…';
+        s('circle', { cx: lx + 3, cy: L.y, r: 3.5, fill: L.sr.color }, svg);
+        s('text', { x: lx + 11, y: L.y + 4, 'font-size': 12, fill: '#1f2328' }, svg, t);
+      });
+    }
+    finish(c, bottom, xAxisH);
+
+    var guide = s('g', { 'pointer-events': 'none', visibility: 'hidden', 'data-hover': 1 }, svg);
+    var gl = s('line', { y1: top, y2: bottom, stroke: '#1f2328', 'stroke-opacity': 0.35, 'stroke-width': 1 }, guide);
+    var dots = ser.map(function (sr) { return s('circle', { r: 4.5, fill: sr.color, stroke: '#fff', 'stroke-width': 2 }, guide); });
+    if (idx.length) hoverGuide(c, svg, idx, left, plotW, top, H0, xAxisH, function (ev, i) {
+      var j = idx[i];
+      guide.setAttribute('visibility', 'visible');
+      gl.setAttribute('x1', X(j)); gl.setAttribute('x2', X(j));
+      ser.forEach(function (sr, k) {
+        var v = sr.values[i];
+        dots[k].setAttribute('visibility', v === null ? 'hidden' : 'visible');
+        if (v !== null) { dots[k].setAttribute('cx', X(j)); dots[k].setAttribute('cy', Y(v)); }
+      });
+      var rows = ser.map(function (sr) { return { sr: sr, v: sr.values[i] }; }).sort(function (a, b) { return (b.v === null ? -Infinity : b.v) - (a.v === null ? -Infinity : a.v); });
+      var sub = S.mode === 'gov' ? lc(ITEM[S.items[0]].label) : GOV[S.govs[0]].short;
+      showTip(ev, '<div class="t">' + esc(P[j].label) + ' <span style="font-weight:400;color:#6b717b">&middot; ' + esc(sub) + '</span></div>' +
+        rows.map(function (o) { return '<div class="r"><span><i class="sw" style="background:' + o.sr.color + '"></i>' + esc(o.sr.name) + '</span><span>' + fmt(o.v) + '</span></div>'; }).join('') +
+        eventNote(j));
+    }, function () { guide.setAttribute('visibility', 'hidden'); });
+
+    host.innerHTML = ''; host.appendChild(svg);
+    var missing = ser.filter(function (sr) { return !has(sr.g, sr.k); }).map(function (sr) { return S.mode === 'gov' ? sr.name : sr.name; });
+    setCallout('time-callout', missing.length ? esc(ITEM[S.items[0]].label) + ' is not available for ' + esc(missing.join(', ')) + '.' : '');
+    $('time-note').innerHTML = seriesNotes(ser);
+  }
+  function seriesNotes(ser) {
+    var n = [];
+    var ks = []; ser.forEach(function (sr) { if (ks.indexOf(sr.k) < 0) ks.push(sr.k); });
+    ks.forEach(function (k) { if (ITEM[k].note) n.push('<b>' + esc(ITEM[k].label) + ':</b> ' + esc(ITEM[k].note)); });
+    if (S.show === 'pct') n.push('Growth is shown only when the value a year earlier is above zero.');
+    if (S.freq === 'q') n.push('Quarterly values are seasonally adjusted at annual rates.');
+    if (S.unit === 'gdp' && ser.some(function (sr) { return sr.g !== 'ALL'; })) n.push('Every government is compared with Canada\'s GDP.');
+    n.push('<a href="#notes" data-goto="notes" data-section="n-saar">About the data</a>.');
+    return n.join(' ');
+  }
+
+  /* ---------------------------- Composition: stacked areas ---------------------------- */
+  function bdAvailable(g, b) { return has(g, b.parent) && b.children.filter(function (k) { return has(g, k); }).length >= 2; }
+  function compSetup() {
+    var g = S.govs[0], avail = BDS.filter(function (b) { return bdAvailable(g, b); });
+    var b = BD[S.bd] && bdAvailable(g, BD[S.bd]) ? BD[S.bd] : avail[0] || null;
+    var bs = $('bd'); bs.innerHTML = '';
+    avail.forEach(function (x) { bs.appendChild(el('option', { value: x.id }, esc(x.label))); });
+    if (b) bs.value = b.id;
+    bs.disabled = !avail.length;
+    $('comp-for').textContent = 'For: ' + GOV[g].name + (S.mode === 'gov' && S.govs.length > 1 ? ' (the first government selected)' : '');
+    return { g: g, b: b };
+  }
+  // Values of each part, the total and Other, in level units (or shares of the total) for period index j
+  function compValues(g, b, j) {
+    var parts = b.children.filter(function (k) { return has(g, k); });
+    var tot = val(g, b.parent, j, 'lvl');
+    var vals = parts.map(function (k) { var v = val(g, k, j, 'lvl'); return v === null ? 0 : v; });
+    var sum = vals.reduce(function (a, x) { return a + x; }, 0);
+    var other = tot === null ? null : tot - sum;
+    if (other !== null && Math.abs(other) < 1e-9 * Math.max(1, Math.abs(tot))) other = 0;
+    if (S.sh) {
+      if (tot === null || tot <= 0) return { parts: parts, vals: vals.map(function () { return null; }), other: null, tot: null };
+      return { parts: parts, vals: vals.map(function (v) { return v / tot * 100; }), other: other / tot * 100, tot: 100 };
+    }
+    return { parts: parts, vals: tot === null ? vals.map(function () { return null; }) : vals, other: other, tot: tot };
+  }
+  function chartComp() {
+    var host = $('chart-comp'), cs = compSetup(), g = cs.g, b = cs.b, idx = rangeIdx(), P = PER();
+    if (!b) { host.innerHTML = ''; setCallout('comp-callout', 'There is no breakdown for ' + esc(GOV[g].name) + '. Choose another government in the sidebar.'); $('comp-note').innerHTML = ''; return; }
+    var rows = idx.map(function (j) { return compValues(g, b, j); });
+    var parts = rows.length ? rows[0].parts : [];
+    var anyOther = rows.some(function (r) { return r.other !== null && Math.abs(r.other) > 1e-9; });
+    var colors = {}; parts.forEach(function (k, i) { colors[k] = FILLS[i % FILLS.length]; });
+    var shareText = 'per cent of ' + lc(ITEM[b.parent].label);
+    var title = GOV[g].name + ': ' + lc(b.label);
+    var subtitle = cap(S.sh ? shareText : UNIT[S.unit].text) + ', ' + freqText() + ', ' + (idx.length ? P[idx[0]].label + ' to ' + P[idx[idx.length - 1]].label : '') + '.' +
+      (S.sh ? '' : ' The line is ' + lc(ITEM[b.parent].label) + '.');
+    var c = newSvg(host, title, subtitle), svg = c.svg, W = c.W, narrow = c.narrow, pad = c.pad;
+    var legend = parts.filter(function (k) { return rows.some(function (r, i) { return r.vals[parts.indexOf(k)]; }); }).map(function (k) { return { name: ITEM[k].label, color: colors[k] }; });
+    if (anyOther) legend.push({ name: 'Other', color: C_OTHER });
+    if (!S.sh) legend.push({ name: ITEM[b.parent].label, kind: 'line' });
+    var header = frame(svg, W, narrow, pad, { title: title, subtitle: subtitle, legend: legend });
+    var top = header + 12, H0 = plotH(380), xAxisH = 30;
+
+    // Stack positive parts upward; any negative part (rare) stacks downward
+    var stacks = rows.map(function (r) {
+      var up = 0, dn = 0, seg = [];
+      r.vals.concat([r.other]).forEach(function (v) {
+        if (v === null) { seg.push(null); return; }
+        if (v >= 0) { seg.push([up, up + v]); up += v; } else { seg.push([dn + v, dn]); dn += v; }
+      });
+      return { seg: seg, up: up, dn: dn };
+    });
+    var hiV = Math.max.apply(null, [0].concat(stacks.map(function (st) { return st.up; }), rows.map(function (r) { return r.tot || 0; })));
+    var loV = Math.min.apply(null, [0].concat(stacks.map(function (st) { return st.dn; })));
+    var nt = S.sh && loV >= 0 && hiV <= 100.5 ? { ticks: [0, 25, 50, 75, 100], step: 25 } : niceTicks(loV, S.sh ? Math.max(100, hiV) : hiV, 5), ticks = nt.ticks, d0 = ticks[0], d1 = ticks[ticks.length - 1];
+    var tf = S.sh ? function (t) { return (t < 0 ? '−' : '') + num(Math.abs(t), 0) + '%'; } : function (t, st) { var k = UNIT[S.unit].kind, a = Math.abs(t), dp = st < 1 ? (st < 0.1 ? 2 : 1) : 0, sg = t < 0 ? '−' : ''; return k === 'pct' ? sg + num(a, dp) + '%' : k === 'bil' ? sg + '$' + num(a, dp) + 'B' : sg + '$' + num(a, dp); };
+    var tickW = Math.max.apply(null, ticks.map(function (t) { return textWidth(tf(t, nt.step), narrow ? 10.5 : 12); }));
+    var left = pad + 18 + tickW + 10, right = pad + 6, plotW = W - left - right, bottom = top + H0;
+    var j0 = idx[0], j1 = idx[idx.length - 1];
+    function X(j) { return idx.length === 1 ? left + plotW / 2 : left + (j - j0) / (j1 - j0) * plotW; }
+    function Y(v) { return bottom - (v - d0) / (d1 - d0) * H0; }
+    var evLabs = idx.length ? drawEvents(c, idx, X, top, bottom) : [];
+    yAxis(c, ticks, Y, left, right, nt.step, top, H0, S.sh ? 'Per cent of the total' : UNIT[S.unit].axis, tf);
+    if (idx.length) xAxisPeriods(c, idx, X, bottom, plotW);
+
+    var fills = parts.map(function (k) { return colors[k]; }).concat([C_OTHER]);
+    fills.forEach(function (fill, si) {
+      var runs = [], cur = [];
+      stacks.forEach(function (st, i) { var sg = st.seg[si]; if (!sg) { if (cur.length) runs.push(cur); cur = []; return; } cur.push([X(idx[i]), Y(sg[0]), Y(sg[1])]); });
+      if (cur.length) runs.push(cur);
+      runs.forEach(function (r) {
+        if (r.length === 1) r = [[r[0][0] - 1.5, r[0][1], r[0][2]], [r[0][0] + 1.5, r[0][1], r[0][2]]];
+        var d = 'M' + r.map(function (p) { return p[0].toFixed(1) + ',' + p[2].toFixed(1); }).join('L') + 'L' + r.slice().reverse().map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join('L') + 'Z';
+        s('path', { d: d, fill: fill, stroke: '#fff', 'stroke-width': 0.6, 'stroke-opacity': 0.8 }, svg);
+      });
+    });
+    if (!S.sh) { var pf = pathFor(rows.map(function (r) { return r.tot; }), X, Y, idx); if (pf.d) s('path', { d: pf.d, fill: 'none', stroke: '#1f2328', 'stroke-width': 1.8, 'stroke-linejoin': 'round' }, svg); }
+    if (d0 < 0) s('line', { x1: left, x2: W - right, y1: Y(0), y2: Y(0), stroke: '#1f2328', 'stroke-width': 1.5 }, svg);
+    drawEventLabels(c, evLabs);
+    if (!rows.some(function (r) { return r.tot !== null; })) emptyNote(svg, left + plotW / 2, top + H0 / 2, 'No data for this selection');
+    finish(c, bottom, xAxisH);
+
+    var guide = s('g', { 'pointer-events': 'none', visibility: 'hidden', 'data-hover': 1 }, svg);
+    var gl = s('line', { y1: top, y2: bottom, stroke: '#1f2328', 'stroke-opacity': 0.45, 'stroke-width': 1 }, guide);
+    var fk = S.sh ? function (v) { return v === null ? 'n/a' : fmtK(v, 'gr'); } : function (v) { return fmtK(v, UNIT[S.unit].kind); };
+    if (idx.length) hoverGuide(c, svg, idx, left, plotW, top, H0, xAxisH, function (ev, i) {
+      var j = idx[i], r = rows[i];
+      guide.setAttribute('visibility', 'visible'); gl.setAttribute('x1', X(j)); gl.setAttribute('x2', X(j));
+      var html = '<div class="t">' + esc(GOV[g].short) + ', ' + esc(P[j].label) + '</div>';
+      var lines = parts.map(function (k, pi) { return { n: ITEM[k].label, c: colors[k], v: r.vals[pi] }; });
+      if (anyOther) lines.push({ n: 'Other', c: C_OTHER, v: r.other });
+      lines.reverse().forEach(function (L) { html += '<div class="r"><span><i class="sw" style="background:' + L.c + '"></i>' + esc(L.n) + '</span><span>' + fk(L.v) + '</span></div>'; });
+      html += '<div class="r tot"><span>' + esc(ITEM[b.parent].label) + '</span><span>' + fk(r.tot) + '</span></div>';
+      showTip(ev, html + eventNote(j));
+    }, function () { guide.setAttribute('visibility', 'hidden'); });
+
+    host.innerHTML = ''; host.appendChild(svg);
+    var negOther = rows.some(function (r) { return r.other !== null && r.other < -0.005 * Math.abs(r.tot || 1); });
+    setCallout('comp-callout', negOther ? 'In some periods the parts add up to more than the total, so Other is below zero.' : '');
+    var note = (anyOther ? '<b>Other</b> is ' + lc(ITEM[b.parent].label) + ' less the parts shown. ' : '') +
+      (S.show !== 'lvl' ? 'The composition always shows values, not changes. ' : '') +
+      (S.freq === 'q' ? 'Quarterly values are seasonally adjusted at annual rates. ' : '') + '<a href="#notes" data-goto="notes" data-section="n-comp">About the breakdowns</a>.';
+    $('comp-note').innerHTML = note;
+  }
+
+  /* ---------------------------- Snapshot: horizontal bars ---------------------------- */
+  function snapRows() {
+    var j = pIndex(S.per), jc = S.cmp >= 0 ? pIndex(S.cmp) : -1;
+    var list = S.mode === 'gov'
+      ? GOVS.filter(function (g) { return has(g.id, S.items[0]); }).map(function (g) { return { key: g.id, g: g.id, k: S.items[0], name: g.name, sel: S.govs.indexOf(g.id) >= 0 }; })
+      : S.items.map(function (k) { return { key: k, g: S.govs[0], k: k, name: ITEM[k].label, sel: true }; });
+    list.forEach(function (r) { r.a = val(r.g, r.k, j); r.b = jc >= 0 ? val(r.g, r.k, jc) : null; r.d = r.a !== null && r.b !== null ? r.a - r.b : null; });
+    return { rows: list, j: j, jc: jc };
+  }
+  function chartSnap() {
+    var host = $('chart-snap'), sn = snapRows(), rows = sn.rows, P = PER();
+    var C = sn.jc >= 0 && sn.jc !== sn.j, chg = S.sv === 'chg' && C;
+    var A = P[sn.j].label, B = C ? P[sn.jc].label : '';
+    var what = S.mode === 'gov' ? ITEM[S.items[0]].label + ' by government' : GOV[S.govs[0]].name;
+    var title = chg ? what + ': change from ' + B + ' to ' + A : what + ', ' + A;
+    var subtitle = (chg ? 'Change in ' + unitText() : cap(unitText())) + (S.freq === 'q' ? ', at annual rates' + (S.ma ? ' (four-quarter average)' : '') : S.freq === 'fy' ? ', fiscal year' : '') + '.' + (!chg && C ? ' Black markers show ' + B + '.' : '');
+    var legend = [];
+    if (chg) legend = [{ name: 'Increase', color: C_UP }, { name: 'Decrease', color: C_DOWN }];
+    else if (C) legend = [{ name: A, color: C_BAR }, { name: B, kind: 'tick' }];
+    var c = newSvg(host, title, subtitle), svg = c.svg, W = c.W, narrow = c.narrow, pad = c.pad;
+    var header = frame(svg, W, narrow, pad, { title: title, subtitle: subtitle, legend: legend });
+    var vals = []; rows.forEach(function (r) { if (chg) { if (r.d !== null) vals.push(r.d); } else { if (r.a !== null) vals.push(r.a); if (C && r.b !== null) vals.push(r.b); } });
+    var lo = Math.min(0, Math.min.apply(null, vals.length ? vals : [0])), hi = Math.max(0, Math.max.apply(null, vals.length ? vals : [1]));
+    var padv = (hi - lo) * 0.12;
+    var nt = niceTicks(lo < 0 ? lo - padv : lo, hi > 0 ? hi + padv : hi, narrow ? 4 : 6), ticks = nt.ticks, d0 = ticks[0], d1 = ticks[ticks.length - 1];
+    var fs = narrow ? 11.5 : 13, labW = Math.min(W * (narrow ? 0.38 : 0.32), Math.max.apply(null, rows.map(function (r) { return textWidth(r.name, fs, 600); }).concat([60])) + 4);
+    var left = pad + labW + 12, right = pad + 8, plotW = W - left - right;
+    var rowH = narrow ? 34 : 38, top = header + 26, H0 = Math.max(rowH, rows.length * rowH), bottom = top + H0;
+    function X(v) { return left + (v - d0) / (d1 - d0) * plotW; }
+    var tick = chg ? function (t, st) { return fmtDeltaTick(t, st); } : fmtTick;
+    ticks.forEach(function (t) {
+      s('line', { x1: X(t), x2: X(t), y1: top - 6, y2: bottom, stroke: t === 0 ? '#1f2328' : '#e6e8eb', 'stroke-width': t === 0 ? 1.5 : 1 }, svg);
+      s('text', { x: X(t), y: top - 12, 'text-anchor': 'middle', 'font-size': narrow ? 10.5 : 12, fill: '#5b616b' }, svg, tick(t, nt.step));
+    });
+    var bh = Math.min(22, rowH * 0.58);
+    rows.forEach(function (r, i) {
+      var yc = top + i * rowH + rowH / 2;
+      var lines = wrap(r.name, fs, r.sel ? 700 : 400, labW);
+      if (lines.length > 2) { lines = lines.slice(0, 2); lines[1] = lines[1].replace(/\s*\S*$/, '') + '…'; }
+      lines.forEach(function (l, k) { s('text', { x: left - 10, y: yc + 4 + (k - (lines.length - 1) / 2) * (fs + 1), 'text-anchor': 'end', 'font-size': fs, 'font-weight': r.sel && S.mode === 'gov' ? 700 : 400, fill: '#1f2328' }, svg, l); });
+      var v = chg ? r.d : r.a;
+      if (v === null) { s('text', { x: X(0) + 6, y: yc + 4, 'font-size': 11.5, fill: '#6b717b' }, svg, 'n/a'); return; }
+      var x0 = X(0), x1 = X(v);
+      s('rect', { x: Math.min(x0, x1), y: yc - bh / 2, width: Math.max(1, Math.abs(x1 - x0)), height: bh, rx: 3, fill: chg ? (v >= 0 ? C_UP : C_DOWN) : C_BAR }, svg);
+      if (!chg && C && r.b !== null) s('rect', { x: X(r.b) - 1.25, y: yc - bh / 2 - 5, width: 2.5, height: bh + 10, fill: '#1f2328' }, svg);
+      var lab = chg ? fmtDelta(v, deltaKind()) : fmt(v), lw = textWidth(lab, 11.5) + 6;
+      var mx = !chg && C && r.b !== null ? X(r.b) : null;
+      var lx = v >= 0 ? Math.max(x1, mx !== null && mx > x1 ? mx : x1) + 6 : Math.min(x1, mx !== null && mx < x1 ? mx : x1) - 6;
+      var anchor = v >= 0 ? 'start' : 'end';
+      if (v >= 0 && lx + lw > W - right) { lx = x1 - 6; anchor = 'end'; }
+      if (v < 0 && lx - lw < left) { lx = x1 + 6; anchor = 'start'; }
+      var inside = (anchor === 'end' && v >= 0) || (anchor === 'start' && v < 0);
+      s('text', { x: lx, y: yc + 4, 'text-anchor': anchor, 'font-size': 11.5, fill: inside ? '#fff' : '#1f2328', 'font-variant-numeric': 'tabular-nums' }, svg, lab);
+    });
+    if (!rows.length) emptyNote(svg, left + plotW / 2, top + 30, 'No data for this selection');
+    finish(c, bottom, 4);
+    rows.forEach(function (r, i) {
+      var hit = s('rect', { x: 0, y: top + i * rowH, width: W, height: rowH, fill: 'transparent', 'data-hit': 1 }, svg);
+      var html = function () {
+        var o = '<div class="t">' + esc(S.mode === 'gov' ? r.name + ': ' + lc(ITEM[r.k].label) : GOV[r.g].short + ': ' + lc(r.name)) + '</div>';
+        o += '<div class="r"><span>' + esc(A) + '</span><span>' + fmt(r.a) + '</span></div>';
+        if (C) {
+          o += '<div class="r"><span>' + esc(B) + '</span><span>' + fmt(r.b) + '</span></div>';
+          o += '<div class="r tot"><span>Change</span><span>' + fmtDelta(r.d, deltaKind()) + '</span></div>';
+          if (S.show === 'lvl' && UNIT[S.unit].kind !== 'pct' && r.b > 0 && r.a !== null) o += '<div class="r"><span>Per cent change</span><span>' + fmtK((r.a / r.b - 1) * 100, 'gr', true) + '</span></div>';
+        }
+        if (ITEM[r.k].note) o += '<div class="n">' + esc(ITEM[r.k].note) + '</div>';
+        return o;
+      };
+      hit.addEventListener('mousemove', function (e) { showTip(e, html()); });
+      hit.addEventListener('mouseleave', hideTip);
+      hit.addEventListener('touchstart', function (e) { showTip(e.touches[0], html()); }, { passive: true });
+    });
+    host.innerHTML = ''; host.appendChild(svg);
+    setCallout('snap-callout', S.sv === 'chg' && !C ? 'Choose a comparison period in the sidebar to show changes.' : '');
+    var note = S.mode === 'gov' ? 'Bold: governments selected in the sidebar. All governments (consolidated) excludes transfers between governments, so it is less than the sum of the levels. ' : '';
+    if (chg) note += 'Blue bars are increases and red bars decreases. ';
+    note += '<a href="#notes" data-goto="notes" data-section="n-about">About the data</a>.';
+    $('snap-note').innerHTML = note;
+  }
+  function fmtDeltaTick(t, st) {
+    var k = deltaKind(), a = Math.abs(t), dp = st < 1 ? (st < 0.1 ? 2 : 1) : 0, sg = t < 0 ? '−' : t > 0 ? '+' : '';
+    return k === 'pct' || k === 'gr' ? sg + num(a, dp) : k === 'bil' ? sg + '$' + num(a, dp) + 'B' : sg + '$' + num(a, dp);
+  }
+
+  /* ======================================================================
+     Tables
+     ====================================================================== */
+  function unitShort() { var u = UNIT[S.unit]; return S.show === 'pct' ? '% growth' : S.show === 'chg' ? (u.kind === 'pct' ? 'change, pts' : 'change, ' + u.short) : u.short; }
+  function timeTableData() {
+    var P = PER(), idx = rangeIdx().slice().reverse(), ser = seriesList(), us = unitShort();
+    var head = [S.freq === 'q' ? 'Quarter' : S.freq === 'cy' ? 'Year' : 'Fiscal year'].concat(ser.map(function (sr) { return sr.name + ' (' + us + ')'; }));
+    var rows = idx.map(function (j) { return [P[j].label].concat(ser.map(function (sr) { return val(sr.g, sr.k, j); })); })
+      .filter(function (r) { return r.slice(1).some(function (v) { return v !== null; }); });
+    var what = S.mode === 'gov' ? ITEM[S.items[0]].label : GOV[S.govs[0]].name;
+    return { head: head, rows: rows, totals: [], kinds: null, fmt: function (v) { return fmt(v); }, dp: S.show === 'pct' || UNIT[S.unit].kind !== 'dol' ? 3 : 0,
+      note: what + ', in ' + unitText() + ', ' + freqText() + '. n/a: not available.' };
+  }
+  function compTableData() {
+    var cs = compSetup(), g = cs.g, b = cs.b;
+    if (!b) return { head: ['Period'], rows: [], totals: [], kinds: null, note: 'No breakdown for ' + GOV[g].name + '.' };
+    var P = PER(), idx = rangeIdx().slice().reverse(), us = S.sh ? '% of total' : UNIT[S.unit].short;
+    var parts = b.children.filter(function (k) { return has(g, k); });
+    var head = [S.freq === 'q' ? 'Quarter' : S.freq === 'cy' ? 'Year' : 'Fiscal year'].concat(parts.map(function (k) { return ITEM[k].label + ' (' + us + ')'; }), ['Other (' + us + ')', ITEM[b.parent].label + ' (' + us + ')']);
+    var rows = idx.map(function (j) { var r = compValues(g, b, j); return [P[j].label].concat(r.vals, [r.other, r.tot]); }).filter(function (r) { return r[r.length - 1] !== null; });
+    var k = S.sh ? 'gr' : UNIT[S.unit].kind;
+    return { head: head, rows: rows, totals: [], kinds: null, fmt: function (v) { return fmtK(v, k); }, dp: k === 'dol' ? 0 : 3,
+      note: GOV[g].name + ', ' + lc(b.label) + ', in ' + (S.sh ? 'per cent of ' + lc(ITEM[b.parent].label) : UNIT[S.unit].text) + ', ' + freqText() + '. Other is the total less the parts shown.' };
+  }
+  function snapTableData() {
+    var sn = snapRows(), P = PER(), C = sn.jc >= 0 && sn.jc !== sn.j, us = unitShort(), A = P[sn.j].label, B = C ? P[sn.jc].label : '';
+    var pctOk = S.show === 'lvl' && UNIT[S.unit].kind !== 'pct';
+    var head = [S.mode === 'gov' ? 'Government' : 'Item', A + ' (' + us + ')'], kinds = [null, 'v'];
+    if (C) { head.push(B + ' (' + us + ')', 'Change (' + (deltaKind() === 'pct' || deltaKind() === 'gr' ? 'percentage points' : UNIT[S.unit].short) + ')'); kinds.push('v', 'chg'); if (pctOk) { head.push('Per cent change'); kinds.push('pc'); } }
+    var rows = sn.rows.map(function (r) { var o = [r.name, r.a]; if (C) { o.push(r.b, r.d); if (pctOk) o.push(r.b > 0 && r.a !== null ? (r.a / r.b - 1) * 100 : null); } return o; });
+    var what = S.mode === 'gov' ? ITEM[S.items[0]].label + ' by government' : GOV[S.govs[0]].name;
+    return { head: head, rows: rows, totals: [], kinds: kinds, fmt: function (v) { return fmt(v); }, dp: S.show === 'pct' || UNIT[S.unit].kind !== 'dol' ? 3 : 0,
+      note: what + ', in ' + unitText() + (S.freq === 'q' ? ', at annual rates' : '') + '. n/a: not available.' };
+  }
+  function renderTable(tbl, d) {
+    var h = '<thead><tr>' + d.head.map(function (x) { return '<th scope="col">' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    d.rows.concat(d.totals).forEach(function (row, ri) {
+      h += '<tr' + (ri >= d.rows.length ? ' class="total"' : '') + '>' + row.map(function (v, k) {
+        if (k === 0) return '<td>' + esc(v) + '</td>';
+        var kind = d.kinds ? d.kinds[k] : 'v';
+        if (v === null || v === undefined || (typeof v === 'number' && !isFinite(v))) return '<td class="na">n/a</td>';
+        if (kind === 'chg') return '<td class="' + (v > 0 ? 'pos' : v < 0 ? 'neg' : '') + '">' + fmtDelta(v, deltaKind()) + '</td>';
+        if (kind === 'pc') return '<td class="' + (v > 0 ? 'pos' : v < 0 ? 'neg' : '') + '">' + fmtK(v, 'gr', true) + '</td>';
+        return '<td>' + d.fmt(v) + '</td>';
+      }).join('') + '</tr>';
+    });
+    if (!d.rows.length) h += '<tr><td class="na" colspan="' + d.head.length + '">No data for this selection</td></tr>';
+    tbl.innerHTML = h + '</tbody>';
+  }
+  function tableTime() { var d = timeTableData(); renderTable($('table-time'), d); $('ttime-note').textContent = d.note; }
+  function tableComp() { var d = compTableData(); renderTable($('table-comp'), d); $('tcomp-note').textContent = d.note; }
+  function tableSnap() { var d = snapTableData(); renderTable($('table-snap'), d); $('tsnap-note').textContent = d.note; }
+
+  /* ======================================================================
+     Tooltip, toast, downloads
+     ====================================================================== */
+  // charts are about 18% shorter on tablet widths so the chart and its settings fit together; full height on phones
+  function plotH(h) { return ROOT.classList.contains('narrow') && !ROOT.classList.contains('phone') ? Math.round(h * 0.82) : h; }
+  var tip = $('tip');
+  function showTip(e, html) {
+    tip.innerHTML = html; tip.classList.add('on');
+    var w = tip.offsetWidth, h = tip.offsetHeight, x = e.clientX + 14, y = e.clientY + 14;
+    if (x + w > window.innerWidth - 8) x = e.clientX - w - 14;
+    if (y + h > visBottom() - 8) y = e.clientY - h - 14;
+    tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(visTop() + 8, y) + 'px';
+  }
+  function hideTip() { tip.classList.remove('on'); }
+  var toastTimer;
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('on');
+    // embedded: the iframe is as tall as the tool, so place the message near the bottom of the visible part of the page
+    if (VIEW) { t.style.position = 'absolute'; t.style.bottom = 'auto'; t.style.top = Math.max(0, VIEW.top + VIEW.height - 64) + 'px'; } clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('on'); }, 2600); }
+
+  function slug(t) { return String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+  function fileStem(view) {
+    var base = 'fon-quarterly-' + S.unit + (S.show !== 'lvl' ? '-' + S.show : '') + '-' + S.freq;
+    var who = S.mode === 'gov' ? S.items[0] + '-' + (S.govs.length > 3 ? 'governments' : S.govs.join('-').toLowerCase()) : S.govs[0].toLowerCase() + '-' + (S.items.length > 3 ? 'items' : S.items.join('-'));
+    if (view === 'time') return base + '-' + who + '-' + S.from + '-' + S.to;
+    if (view === 'comp') return 'fon-quarterly-' + (S.sh ? 'shares' : S.unit) + '-' + S.freq + '-' + S.govs[0].toLowerCase() + '-' + slug($('bd').value || 'breakdown') + '-' + S.from + '-' + S.to;
+    return base + '-' + who + '-' + slug(pLabel(S.per));
+  }
+  function saveBlob(blob, name) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  function downloadPNG(hostId) {
+    var svg = $(hostId).querySelector('svg'); if (!svg) return;
+    var clone = svg.cloneNode(true);
+    clone.setAttribute('xmlns', SVGNS);
+    clone.querySelectorAll('[data-hit],[data-hover]').forEach(function (n) { n.remove(); });
+    var w = +svg.getAttribute('width'), h = +svg.getAttribute('height'), scale = 2;
+    var img = new Image();
+    img.onload = function () {
+      var c = document.createElement('canvas'); c.width = w * scale; c.height = h * scale;
+      var ctx = c.getContext('2d'); ctx.scale(scale, scale); ctx.drawImage(img, 0, 0, w, h);
+      try { c.toBlob(function (b) { saveBlob(b, fileStem(hostId.replace('chart-', '')) + '.png'); }); }
+      catch (err) { toast('PNG export is unavailable in this preview. It works in the built file.'); }
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+  }
+  function csvQ(v) { v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function csvFooter(ncol) {
+    var pad = function (t) { return [csvQ(t)].concat(new Array(Math.max(0, ncol - 1)).fill('')).join(','); };
+    return ['', pad('Sources: Statistics Canada tables 36-10-0477-01, 36-10-0104-01, 17-10-0009-01 and 18-10-0004-01; Finances of the Nation calculations. Quarterly values are seasonally adjusted at annual rates.'),
+      pad(citation()), pad('Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Source data remain under the Statistics Canada Open Licence.')];
+  }
+  function downloadCSV(kind) {
+    var d = kind === 'time' ? timeTableData() : kind === 'comp' ? compTableData() : snapTableData();
+    var lines = [d.head.map(csvQ).join(',')];
+    d.rows.forEach(function (r) {
+      lines.push(r.map(function (v, k) { if (k === 0) return csvQ(v); return v === null || v === undefined || !isFinite(v) ? '' : (+v).toFixed(d.dp === 0 && !(d.kinds && (d.kinds[k] === 'pc')) ? 0 : 3); }).join(','));
+    });
+    saveBlob(new Blob([lines.concat(csvFooter(d.head.length)).join('\n')], { type: 'text/csv' }), fileStem(kind) + '.csv');
+  }
+  function downloadAll() {
+    var head = ['government', 'government_code', 'item', 'item_code', 'group', 'quarter', 'date'].concat(UNITS.map(function (u) { return u.col; }));
+    var lines = [head.join(',')];
+    GOVS.forEach(function (g) {
+      ITEMS.forEach(function (it) {
+        if (!has(g.id, it.id)) return;
+        for (var i = 0; i < D.nq; i++) {
+          if (M.nominal(D, g.id, it.id, i) === null) continue;
+          var y = M.qYear(D, i), q = M.qNum(D, i);
+          var r = [csvQ(g.name), g.id, csvQ(it.label), it.id, csvQ(it.group), y + 'Q' + q, y + '-' + ('0' + (3 * q - 2)).slice(-2) + '-01'];
+          UNITS.forEach(function (u) { var v = M.value(D, g.id, it.id, u.id, [i]); r.push(v === null ? '' : +v.toFixed(u.kind === 'dol' ? 2 : 4)); });
+          lines.push(r.join(','));
+        }
+      });
+    });
+    saveBlob(new Blob([lines.concat(csvFooter(head.length)).join('\n')], { type: 'text/csv' }), 'fon-quarterly-government-finances.csv');
+    toast('Downloading ' + num(lines.length - 1) + ' rows (quarterly, at annual rates)');
+  }
+  function citation() { return (set.author ? set.author + ', ' + set.tool_name + ', Finances of the Nation' : 'Finances of the Nation, ' + set.tool_name) + ', last modified ' + D.built + ', ' + set.tool_url + '.'; }
+
+  /* ======================================================================
+     Shareable links (URL hash)
+     ====================================================================== */
+  var HKEYS = ['mode', 'unit', 'show', 'freq', 'ma', 'from', 'to', 'per', 'cmp', 'ev', 'bd', 'sh', 'sv'];
+  function writeHash() {
+    var p = [];
+    if (S.govs.join('.') !== DEFAULTS.govs.join('.')) p.push('g=' + S.govs.join('.'));
+    if (S.items.join('.') !== DEFAULTS.items.join('.')) p.push('i=' + (S.items.length ? S.items.join('.') : 'none'));
+    var dflt = clone(DEFAULTS);
+    if (S.freq !== DEFAULTS.freq) { dflt.freq = S.freq; setDefaultPeriods(dflt); }
+    HKEYS.forEach(function (k) { if (S[k] !== dflt[k]) p.push(k + '=' + S[k]); });
+    if (activeTab !== 'time') p.push('tab=' + activeTab);
+    var h = p.length === 1 && activeTab !== 'time' ? '#' + activeTab : (p.length ? '#' + p.join('&') : '');
+    try { history.replaceState(null, '', h || location.pathname + location.search); } catch (e) { /* sandboxed preview */ }
+    if (HOST) { try { HOST.history.replaceState(HOST.history.state, '', HOST.location.pathname + HOST.location.search + h); } catch (e) { /* ignore */ } }
+    else if (IN_FRAME) { try { window.parent.postMessage({ fonHash: h }, '*'); } catch (e) { /* ignore */ } }   // page on another site
+  }
+  function readHash() {
+    var h = location.hash || '';
+    if (h.length < 2 && HOST) { try { h = HOST.location.hash || ''; } catch (e) { /* ignore */ } }
+    h = h.replace(/^#/, ''); if (!h) return;
+    if (/^[a-z]+$/.test(h)) { if (document.querySelector('[data-tab="' + h + '"]')) activeTab = h; return; }
+    var q = {}; h.split('&').forEach(function (kv) { var a = kv.split('='); q[a[0]] = decodeURIComponent(a[1] || ''); });
+    if (q.mode === 'gov' || q.mode === 'item') S.mode = q.mode;
+    if (q.g) { var gs = q.g.split('.').filter(function (g) { return GOV[g]; }).slice(0, MAX_SERIES); if (gs.length) S.govs = gs; }
+    if (q.i === 'none') S.items = [];
+    else if (q.i) { var is = q.i.split('.').filter(function (k) { return ITEM[k]; }).slice(0, MAX_SERIES); if (is.length) S.items = is; }
+    if (UNIT[q.unit]) S.unit = q.unit;
+    if (q.show === 'lvl' || q.show === 'chg' || q.show === 'pct') S.show = q.show;
+    if (FREQ[q.freq] && q.freq !== S.freq) { S.freq = q.freq; setDefaultPeriods(S); }
+    ['from', 'to'].forEach(function (k) { if (q[k] && +q[k] >= firstYear() && +q[k] <= lastYear()) S[k] = +q[k]; });
+    if (q.per !== undefined && pIndex(+q.per) >= 0) S.per = +q.per;
+    if (q.cmp !== undefined && (+q.cmp === -1 || pIndex(+q.cmp) >= 0)) S.cmp = +q.cmp;
+    ['ev', 'ma', 'sh'].forEach(function (k) { if (q[k] !== undefined) S[k] = +q[k] ? 1 : 0; });
+    if (q.bd && BD[q.bd]) S.bd = q.bd;
+    if (q.sv === 'lvl' || q.sv === 'chg') S.sv = q.sv;
+    S.from = Math.max(firstYear(), Math.min(S.from, lastYear())); S.to = Math.max(firstYear(), Math.min(S.to, lastYear()));
+    if (S.from > S.to) S.from = S.to;
+    if (S.mode === 'item' && S.items.length) { var g0 = S.govs[0], ok = S.items.filter(function (k) { return has(g0, k); }); S.items = ok.length ? ok : ['exp']; }
+    if (S.mode === 'gov' && !S.items.length) S.items = DEFAULTS.items.slice(0, 1);
+    if (q.tab && document.querySelector('[data-tab="' + q.tab + '"]')) activeTab = q.tab;
+  }
+
+  /* ======================================================================
+     Wire up and start
+     ====================================================================== */
+  function selectTab(name, section) {
+    activeTab = name;
+    document.querySelectorAll('.tab').forEach(function (u) { u.setAttribute('aria-selected', u.getAttribute('data-tab') === name ? 'true' : 'false'); });
+    document.querySelectorAll('.panel').forEach(function (pn) { pn.hidden = pn.getAttribute('data-panel') !== name; });
+    update();
+    revealTab();
+    if (section && $(section)) $(section).scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function notesText() {
+    var fill = function (cls, t) { document.querySelectorAll('.' + cls).forEach(function (e) { e.textContent = t; }); };
+    fill('q-first', M.qLabel(D, 0)); fill('q-last', M.qLabel(D, Q_LAST)); fill('rb', RB);
+    $('item-notes').innerHTML = ITEMS.filter(function (it) { return it.note; }).map(function (it) { return '<li><b>' + esc(it.label) + ':</b> ' + esc(it.note) + '</li>'; }).join('');
+    $('bd-list').innerHTML = BDS.map(function (b) { return '<li><b>' + esc(b.label) + ':</b> ' + esc(b.children.map(function (k) { return ITEM[k].label; }).join(', ')) + ', and Other.</li>'; }).join('');
+    $('event-list').innerHTML = EVENTS.map(function (e) { return '<li>' + esc(e.label) + ': ' + M.qLabel(D, e.qa) + ' to ' + M.qLabel(D, e.qb) + '</li>'; }).join('');
+    $('cite').innerHTML = '<b>How to cite:</b> ' + esc(citation());
+    $('contact').textContent = set.contact;
+    $('lic-year').textContent = set.licence_year;
+  }
+
+  /* ======================================================================
+     Layout for narrow screens and embedding
+       html.narrow: the tool is narrower than NARROW px (iPad portrait, narrow page columns, phones):
+                    results first, the government buttons above the headline numbers, and the
+                    other settings docked below the chart in one panel with tabs
+       html.phone:  narrower than PHONE px
+       html.emb:    inside an iframe whose page reports its scroll position ({fonView}), so the
+                    sidebar and the pinned summary bar are placed by script
+     ====================================================================== */
+  var NARROW = 1000, PHONE = 560, ROOT = document.documentElement;
+  var IN_FRAME = window.parent !== window, VIEW = null, pane = 'show', wasNarrow = null;
+  // Embedded in a page on the same site (the usual case on financesofthenation.ca): the tool sizes its
+  // own iframe, follows the page's scrolling, and keeps the page's address in step with the view, so
+  // the embed code is just an iframe. On another site it falls back to the postMessage protocol below.
+  var HOST = null, FRAME = null, PAGE = null;   // PAGE: address of the embedding page on another site ({fonPage})
+  try { if (IN_FRAME && window.frameElement && window.parent.document) { HOST = window.parent; FRAME = window.frameElement; } } catch (e) { HOST = null; FRAME = null; }
+  function hostView() { var r = FRAME.getBoundingClientRect(); VIEW = { top: -r.top, height: HOST.innerHeight }; }
+  // on another site, ?embed in the iframe's address hides the tool's own logo and title
+  if (IN_FRAME && !HOST && /[?&]embed\b/.test(location.search)) ROOT.classList.add('embedded');
+  if (HOST) {
+    ROOT.classList.add('emb');
+    // data-fon-masthead="show" on the iframe keeps the tool's own logo and title
+    if (FRAME.getAttribute('data-fon-masthead') !== 'show') ROOT.classList.add('embedded');
+    FRAME.setAttribute('scrolling', 'no'); FRAME.style.overflow = 'hidden'; FRAME.style.display = 'block'; FRAME.style.border = '0';
+    hostView();
+    var hostQueued = false;
+    var onHost = function () {
+      if (hostQueued) return; hostQueued = true;
+      HOST.requestAnimationFrame(function () { hostQueued = false; hostView(); placeFloat(); });
+    };
+    HOST.addEventListener('scroll', onHost, { passive: true });
+    HOST.addEventListener('resize', onHost);
+  }
+  // The visible part of the tool, in its own coordinates (for tooltips)
+  function visTop() { return VIEW ? Math.max(0, VIEW.top) : 0; }
+  function visBottom() { return VIEW ? VIEW.top + VIEW.height : window.innerHeight; }
+  function isNarrow() { return ROOT.classList.contains('narrow'); }
+  function layout() {
+    var w = ROOT.clientWidth, narrow = w < NARROW;
+    ROOT.classList.toggle('narrow', narrow);
+    ROOT.classList.toggle('phone', w < PHONE);
+    ROOT.classList.toggle('notes-on', activeTab === 'notes');
+    if (narrow === wasNarrow) return;
+    wasNarrow = narrow;
+    $('intro').open = !narrow;
+    // the government buttons: above the headline numbers when narrow, in the sidebar when wide
+    var box = $('gov-box');
+    if (narrow) $('scope').appendChild(box);
+    else { var nx = $('item-head'); nx.parentNode.insertBefore(box, nx); }
+  }
+  // Settings panel tabs (narrow screens): one group of settings at a time
+  var PANES = [['show', 'What to show'], ['years', 'Years'], ['opts', 'Options'], ['dl', 'Download']];
+  function buildDock() {
+    var h = $('dock-head');
+    if (!h.firstChild) {
+      h.innerHTML = '<div class="dock-title">Settings</div><div class="dock-tabs" role="tablist" aria-label="Settings">' + PANES.map(function (p) {
+        return '<button type="button" role="tab" data-pane-btn="' + p[0] + '">' + p[1] + '</button>';
+      }).join('') + '</div>';
+      h.querySelectorAll('[data-pane-btn]').forEach(function (b) {
+        b.addEventListener('click', function () { pane = b.getAttribute('data-pane-btn'); buildDock(); postHeight(); placeFloat(); });
+      });
+    }
+    h.querySelectorAll('[data-pane-btn]').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-pane-btn') === pane ? 'true' : 'false'); });
+    document.querySelectorAll('.sidebar [data-pane]').forEach(function (e) { e.classList.toggle('on', e.getAttribute('data-pane') === pane); });
+  }
+  function getView() {
+    if (VIEW) return VIEW;
+    if (IN_FRAME) return null;   // embedded without scroll reports: nothing floats
+    return { top: window.pageYOffset, height: window.innerHeight };
+  }
+  function docTop(e) { return e.getBoundingClientRect().top + window.pageYOffset; }
+  function scrollToEl(e) {
+    var y = docTop(e) - 8;
+    if (HOST) HOST.scrollTo({ top: FRAME.getBoundingClientRect().top + HOST.pageYOffset + y, behavior: 'smooth' });
+    else if (VIEW) { try { window.parent.postMessage({ fonScrollTo: y }, '*'); } catch (err) { /* ignore */ } }
+    else window.scrollTo({ top: y, behavior: 'smooth' });
+  }
+  var pinKey = '';
+  function pinHTML() {
+    var out = '';
+    for (var i = 1; i <= 3; i++) {
+      var k = $('kpi' + i + '-k').textContent, v = $('kpi' + i + '-v').textContent;
+      if (!v || v === '–') continue;
+      out += '<span class="pin-k"><span class="pin-l" title="' + esc(k) + '">' + esc(k) + '</span><b>' + esc(v) + '</b></span>';
+    }
+    return out + (isNarrow() ? '<button type="button" class="btn pin-go" id="pin-go">Chart &uarr;</button>' : '');
+  }
+  function placeFloat() {
+    var v = getView(), pin = $('pin'), side = document.querySelector('.sidebar'), narrow = isNarrow();
+    var show = false, pinH = 0;
+    if (v && activeTab !== 'notes') {
+      var kp = $('kpis'), lay = document.querySelector('.layout');
+      var kb = docTop(kp) + kp.offsetHeight, lb = docTop(lay) + lay.offsetHeight;
+      show = v.top > kb - 6 && v.top < lb - 80;
+    }
+    if (show) {
+      var html = pinHTML();
+      if (html !== pinKey) {
+        $('pin-in').innerHTML = html; pinKey = html;
+        var go = $('pin-go');
+        if (go) go.addEventListener('click', function () { scrollToEl(document.querySelector('.tabs')); });
+      }
+      pin.classList.add('show');
+      if (VIEW) pin.style.top = v.top + 'px';
+      pinH = pin.offsetHeight;
+    } else pin.classList.remove('show');
+  }
+  function postHeight() {
+    var h = Math.ceil(document.body.getBoundingClientRect().height);
+    if (HOST) { if (FRAME.style.height !== h + 'px') FRAME.style.height = h + 'px'; return; }
+    try { if (IN_FRAME) window.parent.postMessage({ fonHeight: h }, '*'); } catch (e) { /* ignore */ }
+  }
+  try { if (window.ResizeObserver && IN_FRAME) new ResizeObserver(function () { postHeight(); }).observe(document.body); } catch (e) { /* ignore */ }
+  window.addEventListener('scroll', function () { if (!VIEW) placeFloat(); }, { passive: true });
+  window.addEventListener('message', function (e) {
+    if (HOST || e.source !== window.parent || !e.data) return;
+    if (typeof e.data.fonPage === 'string' && /^https?:\/\//.test(e.data.fonPage)) PAGE = e.data.fonPage.split('#')[0];
+    if (!e.data.fonView) return;
+    var v = e.data.fonView;
+    if (!isFinite(v.top) || !isFinite(v.height)) return;
+    var first = !VIEW;
+    VIEW = { top: +v.top, height: +v.height };
+    if (first) ROOT.classList.add('emb');
+    placeFloat();
+    if (first) postHeight();
+  });
+  // Keep the selected view tab visible when the tab row scrolls sideways
+  function revealTab() {
+    var row = document.querySelector('.tabs'), b = row.querySelector('[aria-selected="true"]');
+    if (!b) return;
+    var l = b.offsetLeft - row.offsetLeft, r = l + b.offsetWidth;
+    if (l < row.scrollLeft) row.scrollLeft = Math.max(0, l - 16);
+    else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth + 16;
+    tabEdges();
+  }
+  function tabEdges() {
+    var row = document.querySelector('.tabs');
+    row.classList.toggle('more-l', row.scrollLeft > 2);
+    row.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
+  }
+
+
+  function init() {
+    document.querySelector('.tabs').addEventListener('scroll', tabEdges, { passive: true });
+    notesText();
+    buildControls();
+    readHash();
+    buildPeriodSelects();
+    $('reset').addEventListener('click', function () { var f = S.freq; S = clone(DEFAULTS); slots = {}; openItems(false); if (f !== S.freq) buildPeriodSelects(); update(); toast('Reset to the default view'); });
+    $('share').addEventListener('click', function () {
+      writeHash();
+      var url = HOST ? HOST.location.href : PAGE ? PAGE + location.hash : location.href, done = function () { toast('Link to this view copied'); };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function () { toast('Copy the address bar to share this view'); });
+        else toast('Copy the address bar to share this view');
+      } catch (e) { toast('Copy the address bar to share this view'); }
+    });
+    $('dl-all').addEventListener('click', downloadAll);
+    document.querySelectorAll('.tab').forEach(function (t) { t.addEventListener('click', function () { selectTab(t.getAttribute('data-tab')); }); });
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('[data-goto]');
+      if (!a) return;
+      e.preventDefault(); selectTab(a.getAttribute('data-goto'), a.getAttribute('data-section'));
+    });
+    document.querySelectorAll('[data-png]').forEach(function (b) { b.addEventListener('click', function () { downloadPNG(b.getAttribute('data-png')); }); });
+    document.querySelectorAll('[data-csv]').forEach(function (b) { b.addEventListener('click', function () { downloadCSV(b.getAttribute('data-csv')); }); });
+    var rt, lastW = document.querySelector('main').clientWidth;
+    window.addEventListener('resize', function () {
+      layout(); placeFloat();
+      clearTimeout(rt);
+      rt = setTimeout(function () { var w = document.querySelector('main').clientWidth; if (Math.abs(w - lastW) > 4) { lastW = w; renderActive(); } revealTab(); postHeight(); placeFloat(); }, 120);
+    });
+    update();
+    if (activeTab !== 'time') selectTab(activeTab);
+  }
+  init();
+})();
+
+// Tab row: arrow buttons for mouse users when tabs are off to the side (touch screens swipe instead)
+(function () {
+  var row = document.querySelector(".tabs"); if (!row) return;
+  var wrap = document.createElement("div"); wrap.className = "tabs-wrap";
+  row.parentNode.insertBefore(wrap, row); wrap.appendChild(row);
+  ["l", "r"].forEach(function (d) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "tab-arrow " + d; b.tabIndex = -1;   // keyboard users move between tabs with the arrow keys
+    b.setAttribute("aria-label", d === "l" ? "Show earlier tabs" : "Show more tabs");
+    b.innerHTML = d === "l" ? "&#8249;" : "&#8250;";
+    b.addEventListener("click", function () { row.scrollBy({ left: (d === "l" ? -1 : 1) * row.clientWidth * 0.7, behavior: "smooth" }); });
+    wrap.appendChild(b);
+  });
+  function edges() {
+    wrap.classList.toggle("more-l", row.scrollLeft > 2);
+    wrap.classList.toggle("more-r", row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
+    Array.prototype.forEach.call(wrap.querySelectorAll(".tab-arrow"), function (b) { b.style.height = row.clientHeight + "px"; });
+  }
+  row.addEventListener("scroll", edges, { passive: true });
+  window.addEventListener("resize", edges);
+  try { new ResizeObserver(edges).observe(row); } catch (e) { /* older browsers: scroll and resize still update it */ }
+  edges();
+})();
+</script>
+</body>
+</html>

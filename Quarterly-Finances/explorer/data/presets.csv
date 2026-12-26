@@ -1,0 +1,6 @@
+id,label,items
+bal,"Revenue, spending and balance",rev.exp.bal
+rev,Major revenue sources,pit.cit.csi.tpi.sgs
+exp,Major spending types,fexp.thh.tto.int
+fedtr,Major federal transfers to people,oas.ei.ccb
+fedgov,Federal transfers to provinces,cht.cst.taxag.tff

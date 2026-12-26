@@ -1,0 +1,5 @@
+# Keep files byte-for-byte as committed
+*.csv -text
+*.html -text
+*.js -text
+*.R -text
