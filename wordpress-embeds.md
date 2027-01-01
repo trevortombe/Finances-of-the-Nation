@@ -547,3 +547,39 @@ Page: https://financesofthenation.ca/international-fiscal-comparisons/
   })();
 </script>
 ```
+
+## Long-Run Fiscal Gaps
+
+Page: https://financesofthenation.ca/fiscal-gap-simulator/
+
+```html
+<iframe id="fon-tool" class="fon-tool"
+        data-src="https://trevortombe.github.io/Finances-of-the-Nation/Tools/fiscal_gap_explorer.html?embed"
+        title="Long-Run Fiscal Gaps" allow="clipboard-write"
+        style="display:block;width:100%;height:1500px;border:0;overflow:hidden"
+        scrolling="no"></iframe>
+<script>
+  (function () {
+    var f = document.getElementById("fon-tool"), queued = false;
+    f.src = f.getAttribute("data-src") + location.hash;
+    function view() {
+      queued = false;
+      if (!f.contentWindow) return;
+      f.contentWindow.postMessage({ fonView: { top: -f.getBoundingClientRect().top, height: window.innerHeight },
+                                    fonPage: location.href.split("#")[0] }, "*");
+    }
+    function queue() { if (!queued) { queued = true; requestAnimationFrame(view); } }
+    window.addEventListener("message", function (e) {
+      if (e.source !== f.contentWindow || !e.data) return;
+      if (e.data.fonHeight) { f.style.height = Math.ceil(e.data.fonHeight) + 20 + "px"; queue(); }
+      if (typeof e.data.fonScrollTo === "number")
+        window.scrollTo({ top: f.getBoundingClientRect().top + window.pageYOffset + e.data.fonScrollTo, behavior: "smooth" });
+      if (typeof e.data.fonHash === "string" && /^(#[^\s"]*)?$/.test(e.data.fonHash))
+        history.replaceState(history.state, "", location.pathname + location.search + e.data.fonHash);
+    });
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    f.addEventListener("load", queue);
+  })();
+</script>
+```

@@ -34,6 +34,7 @@ Each file is a copy of the finished page built in Trevor's Dropbox (`Finances of
 | `macro_data.html` | `MacroData/explorer` |
 | `metr-simulator.html` | `METR/Simulator` |
 | `international_comparisons.html` | `International Comparisons` |
+| `fiscal_gap_explorer.html` | `Debt Sustainability/explorer` |
 
 ## Embedding from GitHub
 The page and the tool are on different sites, so they talk by `postMessage`. The tool sends `{fonHeight}`, `{fonScrollTo}` and `{fonHash}` (its view); the page sends `{fonView: {top, height}}` and `{fonPage}` (its address). `?embed` in the iframe address hides the tool's logo and title. Every tool must contain `fonHash` and `fonPage`: search a new build for both before copying it here.
