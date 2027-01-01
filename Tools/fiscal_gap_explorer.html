@@ -53,10 +53,11 @@ html.emb .side{position:static;top:auto;max-height:none;overflow:visible}
 .narrow.notes-on .side{display:none}
 .dock-head{display:block;margin:4px 0 10px}
 .dock-title{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-2);margin:0 0 8px;font-weight:650}
-.dock-tabs{display:flex;gap:4px}
+.dock-tabs{display:flex;flex-wrap:wrap;gap:4px}
 .dock-tabs::-webkit-scrollbar{display:none}
 .dock-tabs button{flex:1 0 auto;font:inherit;border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 8px;font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer;white-space:nowrap}
-.dock-tabs button{position:relative;flex:1 1 auto;min-width:0;padding:6px 3px;font-size:12.5px}
+.dock-tabs button{position:relative;flex:1 0 auto;padding:6px 3px;font-size:12.5px}
+@media (max-width:1200px){.dock-tabs{gap:3px}.dock-tabs button{padding:6px 2px;font-size:11.5px}}
 .dock-tabs button .dot{position:absolute;top:3px;right:3px;margin:0;width:6px;height:6px}
 .dock-tabs button.changed .dot{visibility:visible}
 .dock-tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -79,7 +80,7 @@ html:not(.emb) .fpin{position:fixed}
 .embedded .wrap,.embedded.phone .wrap{padding:4px 0 24px}
 .embedded .intro{margin-top:0}
 .embedded .fpin-in{padding-left:0;padding-right:0}
-.phone .dock-tabs button{padding:8px 4px;font-size:12.5px}
+.phone .dock-tabs button{padding:8px 2px;font-size:12px}
 .phone .fpin-in{padding:6px 12px;gap:2px 12px;font-size:12.5px}
 .phone .fpin-l{max-width:170px}
 .narrow .fpin-k:nth-child(3){display:none}
